@@ -32,26 +32,13 @@ final class MainWindowModel {
     private(set) var isLive = false
     /// Why the real services could not start (for example, the OAuth client is not configured).
     private(set) var startupProblem: String?
-    private(set) var isSigningIn = false
+    var isSigningIn = false
+    /// Bumped on every new attempt and on Cancel, so a finished attempt never clears the state of a newer one.
+    @ObservationIgnored var signInGeneration = 0
     /// Raised when the list reaches its end; the next page is loading.
     private(set) var isLoadingMore = false
     /// Settings › List: what each swipe does (edge swipe, and a long swipe for the secondary action).
     var swipes = ListPreferences()
-
-    /// A swipe on a row: right and left edge, short and long.
-    func swipe(_ key: ThreadKey, delta: CGFloat) {
-        guard let row = selection.rows.first(where: { $0.key == key }) else { return }
-        let long = abs(delta) > 220
-        let kind: SwipeKind = delta > 0
-            ? (long ? swipes.secondaryRightEdgeSwipe : swipes.rightEdgeSwipe)
-            : (long ? swipes.secondaryLeftEdgeSwipe : swipes.leftEdgeSwipe)
-        switch kind {
-        case .markUnread: perform(row.isUnread ? .markRead : .markUnread, on: [key])
-        case .star: perform(row.isStarred ? .unstar : .star, on: [key])
-        case .archive: perform(.archive, on: [key])
-        case .trash: perform(.trash, on: [key])
-        }
-    }
 
     /// "Summarize" in ⋯ of the reader header; the main window's reader sets it.
     @ObservationIgnored var summarizeHandler: (ThreadKey) -> Void = { _ in }
@@ -100,18 +87,34 @@ final class MainWindowModel {
     var nextSelection: NextSelection = .rowBelow
     var expandedAccounts: Set<AccountID> = []
     var filter: ListFilter = .all {
-        didSet { if filter != oldValue { Task { await reloadRows() } } }
+        didSet {
+            guard filter != oldValue else { return }
+            saveCurrentRoute()
+            if !routeSuspended { Task { await reloadRows() } }
+        }
     }
     var searchText = "" {
-        didSet { if searchText != oldValue { scheduleSearch() } }
+        didSet {
+            guard searchText != oldValue else { return }
+            saveCurrentRoute()
+            if !routeSuspended { scheduleSearch() }
+        }
     }
     var sort: ListSort = .newest {
         didSet {
             guard sort != oldValue else { return }
             selection.sort = sort
-            Task { await reloadRows() }
+            saveCurrentRoute()
+            if !routeSuspended { Task { await reloadRows() } }
         }
     }
+    /// Where the user was in each rail entry (SW-71). Saved in the preferences only with real data.
+    var routes = RouteStore()
+    @ObservationIgnored var routeSuspended = false
+    @ObservationIgnored var routeDefaults: UserDefaults?
+    @ObservationIgnored var didRestoreRoutes = false
+    /// The conversation a restored route reopens once its list has loaded.
+    @ObservationIgnored var pendingThread: ThreadKey?
     var searchScope: SearchMailboxScope = .allMail {
         didSet { if searchScope != oldValue { Task { await reloadRows() } } }
     }
@@ -131,6 +134,7 @@ final class MainWindowModel {
         self.calendar = calendar
         self.clock = clock
         selection = MailSelectionModel(accountIDs: [])
+        selection.onFocusChange = { [weak self] in self?.saveCurrentRoute() }
         coordinator = makeCoordinator(dataSource)
     }
 
@@ -148,6 +152,8 @@ final class MainWindowModel {
     /// Connects the window to the started services; from here every list, counter and action is the store's.
     func attach(services: AppServices) async {
         self.services = services
+        routeDefaults = .standard
+        routes = RouteStore(data: UserDefaults.standard.data(forKey: RouteStore.defaultsKey))
         let source = await services.makeDataSource()
         live = source
         let scoped = VisibleAccountsDataSource(source)
@@ -201,6 +207,7 @@ final class MainWindowModel {
         for account in accounts { labels[account.id] = await dataSource.labels(for: account.id) }
         if expandedAccounts.isEmpty, let first = accounts.first { expandedAccounts = [first.id] }
         syncStatus = await dataSource.syncStatus()
+        restoreLastRouteOnce()
         await reloadRows()
         isLoading = false
     }
@@ -208,6 +215,7 @@ final class MainWindowModel {
     func reloadRows() async {
         let rows = await dataSource.threads(for: query)
         selection.setRows(rows)
+        reopenPendingThread()
     }
 
     /// Applies an update. Counters, labels and status follow every account; the list and the selection only follow the accounts in
@@ -220,6 +228,8 @@ final class MainWindowModel {
         syncStatus = await dataSource.syncStatus()
         if Set(accounts.map(\.id)) != before {
             selection.setAccounts(accounts.map(\.id))
+            routes.prune(keeping: accounts.map(\.id))
+            persistRoutes()
             for account in accounts { colors.ensureTint(for: account.id.rawValue) }
             if expandedAccounts.isEmpty, let first = accounts.first { expandedAccounts = [first.id] }
             await reloadRows()
@@ -242,44 +252,17 @@ final class MainWindowModel {
 
     // MARK: Accounts
 
-    /// The rail's +: Google sign-in in the browser, then the account syncs.
-    func addAccount() {
-        guard let services, !isSigningIn else { return }
-        isSigningIn = true
-        Task { [weak self] in
-            defer { self?.isSigningIn = false }
-            do {
-                let account = try await services.addAccount()
-                self?.toasts.show(ToastRequest(kind: .info, message: "\(account.email) added.", accountID: account.id, duration: 4))
-            } catch {
-                self?.toasts.show(ToastRequest(kind: .failure, message: "Couldn’t add the account.", actionTitle: "Retry", duration: 8)) { self?.addAccount() }
-            }
-        }
-    }
-
-    /// "Sign in again" on an account whose login expired.
-    func reauthenticate(_ account: RailAccount) {
-        guard let services, !isSigningIn else { return }
-        isSigningIn = true
-        Task { [weak self] in
-            defer { self?.isSigningIn = false }
-            do {
-                try await services.reauthenticate(account.id)
-                self?.toasts.show(ToastRequest(kind: .info, message: "Account reconnected.", accountID: account.id, duration: 4))
-            } catch {
-                self?.toasts.show(
-                    ToastRequest(kind: .failure, message: "Couldn’t sign in to \(account.email).", accountID: account.id, actionTitle: "Retry", duration: 8)
-                ) { self?.reauthenticate(account) }
-            }
-        }
-    }
-
     /// A click on a notification (or any deep link): switches to the account it names, selects the mailbox and the thread, and brings
     /// the window forward.
     func open(_ intent: NavigationIntent) async {
+        saveCurrentRoute()
+        routeSuspended = true
         searchText = ""
         filter = .all
+        sort = routes.route(for: .account(intent.account)).sort
         await coordinator?.apply(intent)
+        routeSuspended = false
+        saveCurrentRoute()
         NSApp.activate()
         NSApp.windows.first { $0.canBecomeMain && $0.isVisible }?.makeKeyAndOrderFront(nil)
     }
@@ -314,15 +297,29 @@ final class MainWindowModel {
 
     // MARK: Navigation
 
+    func moveAccount(_ id: AccountID, before target: AccountID) {
+        guard id != target, let from = accounts.firstIndex(where: { $0.id == id }) else { return }
+        let moved = accounts.remove(at: from)
+        let to = accounts.firstIndex { $0.id == target } ?? accounts.endIndex
+        accounts.insert(moved, at: to)
+        selection.setAccounts(accounts.map(\.id))
+    }
+
+    /// Switching rail entries returns to the place each one was left (SW-71); the first visit is Inbox.
     func select(scope: AccountScope) {
-        selection.scope = scope
-        searchText = ""
+        if scope == selection.scope {
+            searchText = ""
+        } else {
+            saveCurrentRoute()
+            applyRoute(of: scope)
+        }
         Task { await reloadRows() }
     }
 
     func select(mailbox: MailboxSelection) {
         selection.mailbox = mailbox
         searchText = ""
+        saveCurrentRoute()
         Task { await reloadRows() }
     }
 
@@ -333,14 +330,6 @@ final class MainWindowModel {
         } else if accounts.indices.contains(index - 1) {
             select(scope: .account(accounts[index - 1].id))
         }
-    }
-
-    func moveAccount(_ id: AccountID, before target: AccountID) {
-        guard id != target, let from = accounts.firstIndex(where: { $0.id == id }) else { return }
-        let moved = accounts.remove(at: from)
-        let to = accounts.firstIndex { $0.id == target } ?? accounts.endIndex
-        accounts.insert(moved, at: to)
-        selection.setAccounts(accounts.map(\.id))
     }
 
     // MARK: Derived
@@ -490,18 +479,4 @@ final class MainWindowModel {
         perform(.markRead, on: selection.rows.filter(\.isUnread).map(\.key))
     }
 
-    /// Marks every unread conversation of a label (or, with `label == nil`, of the account's All Mail) as read, not only the loaded rows.
-    func markAllRead(label: String?, account: AccountID) {
-        let mailbox: MailboxSelection = label.map { .label(account, $0) } ?? .system(.allMail)
-        let query = ThreadQuery(scope: .account(account), mailbox: mailbox, filter: .unread)
-        Task {
-            let keys = await dataSource.threads(for: query).map(\.key)
-            if !keys.isEmpty { perform(.markRead, on: keys) }
-        }
-    }
-
-    func toggleStar(_ key: ThreadKey) {
-        guard let row = selection.rows.first(where: { $0.key == key }) else { return }
-        perform(row.isStarred ? .unstar : .star, on: [key])
-    }
 }

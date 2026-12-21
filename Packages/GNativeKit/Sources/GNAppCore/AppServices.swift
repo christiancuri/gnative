@@ -56,6 +56,8 @@ public actor AppServices {
     var lastSync: [AccountID: Date] = [:]
     var delivered: [String: DeliveredNotification] = [:]
     var pump: Task<Void, Never>?
+    /// The Google sign-in in progress, if any (`addAccount` or `reauthenticate`). At most one at a time.
+    var signInAttempt: (id: UUID, task: Task<SignInResult, any Error>)?
 
     public init(configuration: AppServicesConfiguration) {
         self.configuration = configuration
@@ -146,10 +148,11 @@ public actor AppServices {
     public func account(_ id: AccountID) -> Account? { accounts.first { $0.id == id } }
 
     /// Runs the Google sign-in and starts syncing the new account, with a colour from the palette. Signing in with an address that is
-    /// already here reconnects that account instead of adding a second one.
+    /// already here reconnects that account instead of adding a second one. Throws `CancellationError` when the user cancels
+    /// (`cancelSignIn()`) or the calling task is cancelled, and `AuthError.timedOut` when the browser never came back.
     @discardableResult
     public func addAccount() async throws -> Account {
-        let result = try await configuration.signIn(nil)
+        let result = try await runSignIn(loginHint: nil)
         let key = normalizedAccountKey(result.email)
         let authenticator = try await AccountAuthenticator.enroll(
             result, client: configuration.oauthClient, store: configuration.tokenStore, session: configuration.authSession
@@ -173,7 +176,7 @@ public actor AppServices {
     /// Signs in again for an account whose login expired. The address must match.
     public func reauthenticate(_ id: AccountID) async throws {
         guard let account = account(id) else { throw AppServicesError.unknownAccount }
-        let result = try await configuration.signIn(account.email)
+        let result = try await runSignIn(loginHint: account.email)
         guard normalizedAccountKey(result.email) == normalizedAccountKey(account.email) else { throw AppServicesError.wrongAccount }
         let authenticator = try await AccountAuthenticator.enroll(
             result, client: configuration.oauthClient, store: configuration.tokenStore, session: configuration.authSession

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Stable identity of a conversation across accounts.
-public struct ThreadKey: Hashable, Sendable {
+public struct ThreadKey: Hashable, Sendable, Codable {
     public var accountID: AccountID
     public var threadID: String
 
@@ -53,7 +53,7 @@ public struct RailAccount: Hashable, Sendable, Identifiable {
 }
 
 /// The system mailboxes of the sidebar, in display order.
-public enum SystemMailbox: String, CaseIterable, Hashable, Sendable {
+public enum SystemMailbox: String, CaseIterable, Hashable, Sendable, Codable {
     case inbox
     case starred
     case snoozed
@@ -213,7 +213,7 @@ public struct ThreadRow: Hashable, Sendable, Identifiable {
 }
 
 /// Sort order of the list ("Newest ↓" / "Oldest ↑"). Pinned rows stay first in both.
-public enum ListSort: String, CaseIterable, Hashable, Sendable {
+public enum ListSort: String, CaseIterable, Hashable, Sendable, Codable {
     case newest
     case oldest
 
@@ -221,7 +221,7 @@ public enum ListSort: String, CaseIterable, Hashable, Sendable {
     public var arrow: String { self == .newest ? "↓" : "↑" }
 }
 
-public enum ListFilter: String, CaseIterable, Hashable, Sendable {
+public enum ListFilter: String, CaseIterable, Hashable, Sendable, Codable {
     case all
     case unread
     case starred

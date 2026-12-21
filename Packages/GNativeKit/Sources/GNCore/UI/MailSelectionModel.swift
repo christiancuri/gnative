@@ -32,7 +32,12 @@ public final class MailSelectionModel {
     public private(set) var rows: [ThreadRow] = []
     public private(set) var selected: Set<ThreadKey> = []
     /// The conversation shown in the reader (the last single or toggled selection).
-    public private(set) var focused: ThreadKey?
+    public private(set) var focused: ThreadKey? {
+        didSet { if focused != oldValue { onFocusChange?() } }
+    }
+
+    /// Called when the open conversation changes (the window model saves the route of the rail entry).
+    @ObservationIgnored public var onFocusChange: (() -> Void)?
     private var anchor: ThreadKey?
 
     public init(accountIDs: [AccountID], scope: AccountScope = .all, mailbox: MailboxSelection = .system(.inbox)) {

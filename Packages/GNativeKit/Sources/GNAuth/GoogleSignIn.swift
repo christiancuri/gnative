@@ -28,7 +28,7 @@ public struct GoogleSignIn: Sendable {
     }
 
     /// Opens `openBrowser` with the consent URL and waits for the redirect. Cancelling the calling task cancels the flow
-    /// (the loopback port closes and `AuthError.cancelled` is thrown).
+    /// (the loopback port closes and `CancellationError` is thrown; a cancel is never an `AuthError`).
     public func signIn(
         scopes: [String] = GoogleScope.standard,
         loginHint: String? = nil,
@@ -45,7 +45,7 @@ public struct GoogleSignIn: Sendable {
             return result
         } catch {
             await server.stop()
-            throw error is CancellationError ? AuthError.cancelled : error
+            throw error is CancellationError || error as? AuthError == .cancelled ? CancellationError() : error
         }
     }
 

@@ -16,17 +16,14 @@ struct NoAccountsView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 360)
                 .fixedSize(horizontal: false, vertical: true)
-            Button {
-                model.addAccount()
-            } label: {
-                HStack(spacing: 8) {
-                    if model.isSigningIn { ProgressView().controlSize(.small) }
-                    Text(model.isSigningIn ? "Waiting for Google…" : "Add Account")
-                }
+            if model.isSigningIn {
+                SignInWaitingCard(cancel: { model.cancelSignIn() }, openAgain: { model.openSignInPageAgain() })
+            } else {
+                Button("Add Account") { model.addAccount() }
+                    .buttonStyle(GNPrimaryButtonStyle())
+                    .disabled(model.startupProblem != nil)
+                    .keyboardShortcut(.defaultAction)
             }
-            .buttonStyle(GNPrimaryButtonStyle())
-            .disabled(model.isSigningIn || model.startupProblem != nil)
-            .keyboardShortcut(.defaultAction)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

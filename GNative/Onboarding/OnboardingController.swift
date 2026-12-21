@@ -18,7 +18,11 @@ final class LiveOnboardingEffects: OnboardingEffects {
         return OnboardingAccount(email: account.email, initial: String(account.email.prefix(1)).uppercased(), tint: tint)
     }
 
-    func cancelSignIn() { SignInLinks.shared.clear() }
+    /// Stops the loopback server and the pending sign-in; the button works again at once.
+    func cancelSignIn() {
+        SignInLinks.shared.clear()
+        if let services = main.services { Task { await services.cancelSignIn() } }
+    }
 
     func copySignInLink() {
         guard let url = SignInLinks.shared.last else { return }

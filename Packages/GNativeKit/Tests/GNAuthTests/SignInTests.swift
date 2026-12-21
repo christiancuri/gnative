@@ -36,7 +36,7 @@ struct LoopbackServerTests {
         let waiting = Task { try await server.waitForCallback() }
         try await Task.sleep(for: .milliseconds(50))
         waiting.cancel()
-        await #expect(throws: AuthError.cancelled) { try await waiting.value }
+        await #expect(throws: CancellationError.self) { try await waiting.value }
         try await Task.sleep(for: .milliseconds(100))
         let status = await fetch(URL(string: "http://127.0.0.1:\(server.port)/?code=late&state=s")!) // swiftlint:disable:this force_unwrapping
         #expect(status == nil)
@@ -145,11 +145,22 @@ struct SignInTests {
         let task = Task { try await signIn.signIn { opened.set($0) } }
         try await Task.sleep(for: .milliseconds(200))
         task.cancel()
-        await #expect(throws: AuthError.cancelled) { try await task.value }
+        await #expect(throws: CancellationError.self) { try await task.value }
         let redirect = self.query(try #require(opened.value))["redirect_uri"] ?? ""
         try await Task.sleep(for: .milliseconds(100))
         #expect(await fetch(URL(string: redirect + "?code=late")!) == nil) // swiftlint:disable:this force_unwrapping
         #expect(server.requests.isEmpty)
+    }
+
+    @Test func stoppingTheServerEndsTheWaitWithCancellationAndReleasesThePort() async throws {
+        let server = try await LoopbackServer.start()
+        let port = server.port
+        let waiting = Task { try await server.waitForCallback() }
+        try await Task.sleep(for: .milliseconds(50))
+        await server.stop()
+        await #expect(throws: CancellationError.self) { try await waiting.value }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await fetch(URL(string: "http://127.0.0.1:\(port)/?code=late")!) == nil) // swiftlint:disable:this force_unwrapping
     }
 
     @Test func timesOutWhenTheUserNeverReturns() async throws {

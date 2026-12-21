@@ -65,8 +65,17 @@ public actor LoopbackServer {
         }
     }
 
-    /// Waits for the redirect. Cancelling the task (or `stop()`/`fail(_:)`) ends the wait.
+    /// Waits for the redirect. Cancelling the task (or `stop()`) closes the socket and ends the wait with `CancellationError`;
+    /// `fail(_:)` ends it with that error.
     public func waitForCallback() async throws -> OAuthCallback {
+        do {
+            return try await wait()
+        } catch AuthError.cancelled {
+            throw CancellationError()
+        }
+    }
+
+    private func wait() async throws -> OAuthCallback {
         if let outcome { return try outcome.get() }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in

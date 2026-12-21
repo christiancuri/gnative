@@ -93,7 +93,10 @@ final class Harness: Sendable {
     let services: AppServices
     private let queue: SignInQueue
 
-    init(emails: [String] = ["alice@example.test", "bob@example.test"], store existing: MailStore? = nil) throws {
+    init(
+        emails: [String] = ["alice@example.test", "bob@example.test"], store existing: MailStore? = nil,
+        signIn override: (@Sendable (String?) async throws -> SignInResult)? = nil
+    ) throws {
         store = try existing ?? MailStore.inMemory()
         let suite = "gnative-appcore-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite) ?? .standard
@@ -107,7 +110,7 @@ final class Harness: Sendable {
         let oauth = OAuthClient(clientID: "test-client")
         var configuration = AppServicesConfiguration(
             store: store, tokenStore: tokens, oauthClient: oauth,
-            signIn: { _ in
+            signIn: override ?? { _ in
                 let next = queue.next()
                 guard let email = next else { throw AppServicesError.unknownAccount }
                 return SignInResult(

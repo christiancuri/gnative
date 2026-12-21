@@ -37,6 +37,15 @@ struct MainWindowView: View {
         .frame(minWidth: 1100, minHeight: 640)
         .background(GNToken.bgSurface.color)
         .ignoresSafeArea()
+        .overlay(alignment: .bottomLeading) {
+            if model.isSigningIn && !model.needsAccount {
+                SignInWaitingCard(cancel: { model.cancelSignIn() }, openAgain: { model.openSignInPageAgain() })
+                    .padding(.leading, 96)
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: model.isSigningIn)
         .sheet(item: $model.labelSheet) { LabelSheetView(model: model, sheet: $0) }
         .onAppear {
             model.openRawSource = { openWindow(id: RawSourceView.windowID, value: $0) }

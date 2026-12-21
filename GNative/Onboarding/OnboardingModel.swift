@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import GNAuth
 import GNCore
 import GNDesign
 import Observation
@@ -63,7 +64,7 @@ final class OnboardingModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 flow.cancelSignIn()
-                problem = "Google sign-in didn’t finish. Try again."
+                problem = (error as? AuthError) == .timedOut ? "Sign-in timed out. Try again." : "Google sign-in didn’t finish. Try again."
             }
         }
     }
