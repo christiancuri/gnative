@@ -34,6 +34,8 @@ public final class ComposerEditorController: NSObject {
     public var onEmpty: @MainActor (Bool) -> Void = { _ in }
     public var onFormat: @MainActor (EditorFormatState) -> Void = { _ in }
     public var onImageBytes: @MainActor (Int) -> Void = { _ in }
+    /// The user typed "/" in an empty body, or pressed ⌘J: open the AI bar.
+    public var onAIBar: @MainActor () -> Void = {}
     public var onOpenLink: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     private static let world = WKContentWorld.world(name: "gn-composer")
@@ -113,9 +115,21 @@ public final class ComposerEditorController: NSObject {
 
     public func insertHTML(_ html: String) { exec(.insertHTML, argument: html) }
 
+    /// Starts an AI run: a shimmering placeholder where the text will go, or, when `refine`, the user's text dimmed in place.
+    /// Returns the text to refine (empty for a new draft).
+    @discardableResult
+    public func aiBegin(refine: Bool) async -> String { await value("aiBegin", [refine]) as? String ?? "" }
     public func aiDraftChunk(_ text: String) { call("aiDraftChunk", [text]) }
-    public func aiDraftFinish() { call("aiDraftFinish") }
+    /// Ends the run: the text becomes the body lines and joins the AI history. `false` when nothing was written.
+    @discardableResult
+    public func aiDraftFinish() async -> Bool { await value("aiDraftFinish") as? Bool ?? false }
+    /// Ends the run without keeping anything: the placeholder goes and the text it replaced comes back.
     public func aiDraftCancel() { call("aiDraftCancel") }
+    /// Steps through the AI changes of the body. `false` when there is nothing to step to (or the text was removed).
+    public func aiUndo() async -> Bool { await value("aiUndo") as? Bool ?? false }
+    public func aiRedo() async -> Bool { await value("aiRedo") as? Bool ?? false }
+    /// What the user wrote above the signature and the quote, as plain text with line breaks.
+    public func userText() async -> String { await value("userText") as? String ?? "" }
 
     /// The body HTML as the editor holds it (for the draft and for the model).
     public func html() async -> String { await value("html") as? String ?? "" }
@@ -157,6 +171,7 @@ public final class ComposerEditorController: NSObject {
             readyWaiters = []
             for waiter in waiters { waiter.resume(returning: true) }
             onReady()
+        case .aiBar: onAIBar()
         case .change: onChange()
         case let .empty(empty): onEmpty(empty)
         case let .state(state):

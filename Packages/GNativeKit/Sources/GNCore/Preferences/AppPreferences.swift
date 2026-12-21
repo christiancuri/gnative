@@ -158,8 +158,24 @@ public struct AIPreferences: Codable, Equatable, Sendable {
     public var writingInstructions = ""
     /// The server of `openAICompatible` (Ollama, LM Studio...).
     public var compatibleBaseURL = ""
+    /// Codex only: Fast asks the CLI for its fast service tier (`service_tier="fast"`).
+    public var speed = AISpeed.standard
+    /// Reasoning effort for the command-line agents; `.default` leaves the CLI's own setting.
+    public var effort = AIEffortChoice.default
 
     public init() {}
+
+    // Settings saved by an older version lack the newer keys: each falls back to its default instead of dropping the whole panel.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
+        provider = try values.decodeIfPresent(AIProvider.self, forKey: .provider) ?? provider
+        model = try values.decodeIfPresent(String.self, forKey: .model) ?? model
+        writingInstructions = try values.decodeIfPresent(String.self, forKey: .writingInstructions) ?? writingInstructions
+        compatibleBaseURL = try values.decodeIfPresent(String.self, forKey: .compatibleBaseURL) ?? compatibleBaseURL
+        speed = try values.decodeIfPresent(AISpeed.self, forKey: .speed) ?? speed
+        effort = try values.decodeIfPresent(AIEffortChoice.self, forKey: .effort) ?? effort
+    }
 }
 
 public struct ShortcutPreferences: Codable, Equatable, Sendable {

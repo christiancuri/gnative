@@ -249,6 +249,9 @@ public final class ComposerModel: Identifiable {
         )
     }
 
+    /// The message as it is now, for "Undo" after Discard: unlike `makeOutgoing` it never refuses.
+    public func snapshot(html: String, plainText: String) -> OutgoingDraft { outgoing(html: html, plainText: plainText) }
+
     public func requestSave(html: String, plainText: String) {
         bodyHTML = html
         draftState = .saving

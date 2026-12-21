@@ -61,11 +61,16 @@ struct LiveConversationProvider: ConversationProviding {
         let unsubscribe = content.flatMap { Unsubscribe.parse($0.headers) }.flatMap(Self.map)
         let code = LoginCodeDetector.detect(subject: message.subject, text: plain)?.code
         let sender = Self.participant(message.from, me: me)
+        let isDraft = message.labelIDs.contains(SystemLabel.draft)
+        // A draft shows only what the user wrote, never the quoted original; empty when there is none.
+        let draftText = html.map { QuoteDetector.draftText(html: $0).text }
+            ?? textSplit?.body.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return ConversationMessage(
             id: message.id, sender: sender, to: message.to.map { Self.participant($0, me: me) }, cc: message.cc.map { Self.participant($0, me: me) },
             date: message.dateHeader ?? message.internalDate, html: htmlSplit?.body,
-            plainText: textSplit?.body ?? plain, snippet: HTMLText.decodeSnippet(message.snippet), attachments: attachments, inline: inline,
-            isStarred: message.labelIDs.contains(SystemLabel.starred), isUnread: message.isUnread, isDraft: message.labelIDs.contains(SystemLabel.draft),
+            plainText: textSplit?.body ?? plain, snippet: isDraft ? draftText : HTMLText.decodeSnippet(message.snippet),
+            attachments: attachments, inline: inline,
+            isStarred: message.labelIDs.contains(SystemLabel.starred), isUnread: message.isUnread, isDraft: isDraft,
             quotedHTML: htmlSplit?.quoted, quotedText: textSplit?.quoted, unsubscribe: unsubscribe, loginCode: code,
             avatarURL: message.from.flatMap { avatars?.avatar(for: $0.email)?.fileURL }
         )

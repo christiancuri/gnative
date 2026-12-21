@@ -91,6 +91,51 @@ struct MessageRow: View {
     }
 }
 
+/// A reply draft of mine inside the thread: one line with a yellow "Draft" tag and what I wrote (never the quoted original).
+/// Click puts the text in the reply box below and focuses it.
+struct DraftMessageRow: View {
+    let model: ConversationViewModel
+    let message: ConversationMessage
+    let tint: AccountTint
+    let above: LineStyle?
+    let below: LineStyle?
+    @State private var hovering = false
+
+    private var text: String { message.snippet.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            LineGutter(tint: tint, above: above, below: below, nodeTop: 4) { MessageAvatar(message: message, tint: tint) }
+            Button { model.openDraft(message.id) } label: {
+                HStack(spacing: 12) {
+                    Text("Draft")
+                        .font(GNFont.hint.weight(.medium))
+                        .foregroundStyle(GNToken.accA.color)
+                        .padding(.horizontal, 6)
+                        .frame(height: 18)
+                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(GNToken.accA.color))
+                        .fixedSize()
+                    Text(text.isEmpty ? "Empty draft" : text)
+                        .font(GNFont.body)
+                        .foregroundStyle(text.isEmpty ? GNToken.text3.color : GNToken.text2.color)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "square.and.pencil").font(.system(size: 11, weight: .semibold)).foregroundStyle(GNToken.text3.color)
+                }
+                .padding(.trailing, ReaderMetrics.trailing)
+                .frame(height: ReaderMetrics.collapsedHeight)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .background(hovering ? GNToken.bgHover.color.opacity(0.35) : .clear)
+            .onHover { hovering = $0 }
+            .accessibilityLabel("Draft: \(text.isEmpty ? "empty" : text)")
+            .accessibilityHint("Opens the draft in the reply box")
+        }
+    }
+}
+
 /// Collapsed message: name, snippet, date. Click opens it.
 struct CollapsedMessage: View {
     let model: ConversationViewModel

@@ -48,9 +48,7 @@ final class ComposerHub {
     @ObservationIgnored private var tickets: [Int64: SendTicket] = [:]
 
     @ObservationIgnored var intentSink: (ComposerIntent) -> Void = { _ in }
-    /// "Set up AI…" in the composer; the main window sets it to open Settings › AI.
-    @ObservationIgnored var openSettings: () -> Void = { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
-    @ObservationIgnored private var sessions: [UUID: ComposerSession] = [:]
+    @ObservationIgnored var sessions: [UUID: ComposerSession] = [:]
     @ObservationIgnored private var pendingSend: Task<Void, Never>?
     @ObservationIgnored private var homeTask: Task<Void, Never>?
     @ObservationIgnored private var pickTask: Task<Void, Never>?
@@ -94,7 +92,7 @@ final class ComposerHub {
         return session
     }
 
-    private func release(_ model: ComposerModel) {
+    func release(_ model: ComposerModel) {
         sessions[model.id]?.stop()
         sessions[model.id] = nil
     }
@@ -135,9 +133,16 @@ final class ComposerHub {
 
     func closePanel(discard: Bool) {
         guard let panel else { return }
-        if discard || panel.isBlank { handle(.discard(draftID: panel.id), model: panel) }
+        if discard { self.discard(panel); return }
+        if panel.isBlank { handle(.discard(draftID: panel.id), model: panel) }
         release(panel)
         self.panel = nil
+    }
+
+    /// Takes the message off the screen (panel or window) without discarding it.
+    func detach(_ model: ComposerModel) {
+        if panel?.id == model.id { panel = nil }
+        if windows[model.id] != nil { windows[model.id] = nil }
     }
 
     func closeWindow(_ id: UUID) {
@@ -242,24 +247,15 @@ final class ComposerHub {
 
     // MARK: Reader hand-offs
 
-    /// "Draft with AI" in the reply box: streams into the reply text of the conversation.
+    /// "Draft with AI" in the reply box: the reply moves to the composer in the right pane with the AI bar open, where the
+    /// writing shows (placeholder, streaming, Stop, refine). What was typed in the reply box comes along and the AI refines it.
     func draftReply(into conversation: ConversationViewModel) {
-        guard let content = conversation.content, let last = content.messages.last else { return }
-        let request = AIDraftRequest(
-            prompt: "Reply to \(last.sender.firstName)", subject: content.subject,
-            recipients: [EmailAddress(name: last.sender.name, email: last.sender.email)], replyContext: last.plainText,
-            senderName: content.meName
-        )
+        guard let source = replySource(from: conversation, messageID: nil) else { return }
+        let typed = conversation.replyText
+        compose(mode: conversation.replyAll ? .replyAll : .reply, source: source, body: typed)
         conversation.replyText = ""
-        conversation.isReplyFocused = true
-        Task { [ai] in
-            guard await ai.availability() == .ready else { return }
-            do {
-                for try await chunk in ai.draft(request) { conversation.replyText += chunk }
-            } catch {
-                conversation.replyText = ""
-            }
-        }
+        conversation.isReplyFocused = false
+        panel?.isAIBarOpen = true
     }
 
     func replySource(from conversation: ConversationViewModel, messageID: String?) -> ReplySource? {
@@ -294,7 +290,7 @@ final class ComposerHub {
 
     // MARK: Intents and sending
 
-    private func handle(_ intent: ComposerIntent, model: ComposerModel) {
+    func handle(_ intent: ComposerIntent, model: ComposerModel) {
         intentSink(intent)
         switch intent {
         case let .saveDraft(draft):
@@ -328,6 +324,8 @@ final class ComposerHub {
             return
         }
         let session = session(for: model)
+        // Sending while the AI is still writing keeps what was there before it started.
+        session.stopAI()
         model.isSending = true
         Task { [weak self] in
             guard let self else { return }
@@ -420,7 +418,7 @@ final class ComposerHub {
         }
     }
 
-    private func reopen(_ model: ComposerModel, with draft: OutgoingDraft) {
+    func reopen(_ model: ComposerModel, with draft: OutgoingDraft) {
         if let panel { release(panel) }
         model.restore(draft)
         panel = model

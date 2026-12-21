@@ -72,7 +72,9 @@ struct ConversationView: View {
                 let below = line[index]
                 switch entry {
                 case let .message(id, display):
-                    if let message = model.message(id) {
+                    if let message = model.message(id), message.isDraft, !model.isNewDraft {
+                        DraftMessageRow(model: model, message: message, tint: tint, above: above, below: below)
+                    } else if let message = model.message(id) {
                         MessageRow(model: model, content: content, message: message, display: display, tint: tint, above: above, below: below)
                     }
                 case let .earlier(hidden, participants, range):

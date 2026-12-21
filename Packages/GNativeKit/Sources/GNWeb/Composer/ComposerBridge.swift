@@ -26,14 +26,17 @@ public enum ComposerBridgeMessage: Hashable, Sendable {
     case state(EditorFormatState)
     /// Weight of the inline images, in bytes.
     case images(Int)
+    /// "/" in an empty body or ⌘J: the user wants the AI bar.
+    case aiBar
 
-    /// `nil` for anything that is not one of the five known messages: a page cannot make the app do more.
+    /// `nil` for anything that is not one of the six known messages: a page cannot make the app do more.
     public static func parse(_ body: Any) -> ComposerBridgeMessage? {
         guard let text = body as? String, let data = text.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let type = object["type"] as? String else { return nil }
         switch type {
         case "ready": return .ready
+        case "aiBar": return .aiBar
         case "change": return .change
         case "empty":
             return (object["empty"] as? Bool).map(ComposerBridgeMessage.empty)

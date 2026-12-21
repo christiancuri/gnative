@@ -9,6 +9,7 @@ struct AIHomeView: View {
     @Bindable var home: AIHomeModel
     let hub: ComposerHub
     @FocusState private var focused: Bool
+    @Environment(\.openWindow) private var openWindow
 
     private var tints: [AccountTint] {
         if let id = hub.main.selection.scope.accountID { return [hub.main.tintFor(id)] }
@@ -103,7 +104,7 @@ struct AIHomeView: View {
     private var trailingButton: some View {
         let tint = home.pick.map { hub.main.tintFor($0.sender.accountID) } ?? tints.first ?? AccountPalette.entries[0].tint
         if home.isNotConfigured {
-            Button("Set up AI…") { hub.openSettings() }.buttonStyle(GNPillButtonStyle(tint: tint))
+            Button("Set up AI…") { openAISettings(openWindow) }.buttonStyle(GNPillButtonStyle(tint: tint))
         } else if home.phase == .writing {
             Button { hub.stopAIHome() } label: {
                 Image(systemName: "stop.fill").font(.system(size: 12)).foregroundStyle(GNToken.onAcc.color)

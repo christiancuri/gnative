@@ -146,6 +146,8 @@
   const one = (node, mode) => {
     if (node.nodeType === Node.TEXT_NODE) return escapeText(node.nodeValue);
     if (node.nodeType !== Node.ELEMENT_NODE) return '';
+    // The AI's shimmering placeholder is never part of a message.
+    if (node.hasAttribute('data-gn-ai-pending')) return '';
     let tag = node.tagName.toLowerCase();
     if (DROP_WITH_CONTENT.has(tag)) return '';
     // The sender name in a forward's header stays as Gmail writes it (`<strong class="gmail_sendername">`).

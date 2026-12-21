@@ -49,7 +49,6 @@ struct ComposerPanelView: View {
             GNIconButton("arrow.up.left.and.arrow.down.right", label: "Pop Out") {
                 openWindow(id: ComposerHub.windowSceneID, value: hub.popOut(model))
             }
-            GNIconButton("trash", label: "Discard Draft") { hub.closePanel(discard: true) }
             GNIconButton("xmark", label: "Close") { hub.closePanel(discard: false) }
         }
         .padding(.horizontal, 16)
@@ -176,12 +175,15 @@ struct ComposerPanelView: View {
             GNIconButton("doc.text", label: "Templates", isActive: templatesOpen) { templatesOpen.toggle() }
                 .popover(isPresented: $templatesOpen, arrowEdge: .top) { TemplatesPopover(model: model, session: session) { templatesOpen = false } }
             if compact {
-                GNIconButton("sparkles", label: "Draft with AI", isActive: model.isAIBarOpen) { model.isAIBarOpen.toggle() }
+                GNIconButton("sparkles", label: "Draft with AI", isActive: model.isAIBarOpen) { session.openAIBar() }
+                    .keyboardShortcut("j", modifiers: .command)
             } else {
-                Button { model.isAIBarOpen.toggle() } label: {
+                Button { session.openAIBar() } label: {
                     Label("Draft with AI", systemImage: "sparkles").font(GNFont.control).foregroundStyle(GNToken.text2.color).lineLimit(1).fixedSize()
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut("j", modifiers: .command)
+                .help("Draft with AI (⌘J)")
                 .padding(.leading, 6)
                 SignatureMenu(model: model, showsLabel: false).padding(.leading, 4)
             }
@@ -189,6 +191,9 @@ struct ComposerPanelView: View {
             if let schedule = model.schedule, !compact {
                 Text(ComposerHub.dayText(schedule, calendar: model.calendar)).font(GNFont.hint).foregroundStyle(GNToken.text2.color).lineLimit(1)
             }
+            GNIconButton("trash", label: "Discard Draft") { hub.discard(model) }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .help("Discard Draft (⇧⌘D)")
             GNIconButton("clock", label: "Send Later", isActive: laterOpen || model.schedule != nil) { laterOpen.toggle() }
                 .popover(isPresented: $laterOpen, arrowEdge: .top) { SendLaterPopover(model: model, tint: tint) { laterOpen = false } }
             GNSendButton(tint: tint, title: compact ? "Send" : model.sendTitle) { hub.send(model) }

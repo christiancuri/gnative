@@ -225,7 +225,6 @@ struct ThreadListColumn: View {
                         model.selection.extend(to: key)
                     } else {
                         model.selection.selectOnly(key)
-                        model.perform(.markRead, on: [key])
                         // Double click opens the conversation in its own window (SW-32).
                         if NSApp.currentEvent?.clickCount == 2 {
                             openWindow(id: MessageWindowCommands.windowID, value: ConversationWindowID(key))

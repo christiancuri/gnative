@@ -8,12 +8,14 @@ struct SettingsScene: Scene {
     static let windowID = "gn.settings"
 
     @State private var model: SettingsModel
+    private let updater: Updater
 
     /// The App's `body` can run more than once and rebuilds its scenes each time: the model (and its observers) is made once.
     @MainActor private static var shared: SettingsModel?
 
     @MainActor
-    init(main: MainWindowModel) {
+    init(main: MainWindowModel, updater: Updater) {
+        self.updater = updater
         if let existing = Self.shared {
             _model = State(initialValue: existing)
             return
@@ -35,7 +37,7 @@ struct SettingsScene: Scene {
 
     var body: some Scene {
         Window("Settings", id: Self.windowID) {
-            SettingsView(model: model)
+            SettingsView(model: model).environment(updater)
         }
         .defaultSize(width: 1160, height: 800)
         .windowStyle(.hiddenTitleBar)

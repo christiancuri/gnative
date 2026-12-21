@@ -302,57 +302,6 @@ struct ComposerFormatBar: View {
     }
 }
 
-/// "Draft with AI" bar: What should the email say? Draft, ×. The border and glow use the sender account colour.
-struct ComposerAIBar: View {
-    @Bindable var model: ComposerModel
-    let session: ComposerSession
-    let tint: AccountTint
-    @FocusState private var focused: Bool
-    @Environment(\.composerHub) private var hub
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "sparkles").font(.system(size: 14)).foregroundStyle(tint.color)
-            if session.aiNotConfigured {
-                Text("AI isn’t set up yet.").font(GNFont.control).foregroundStyle(GNToken.text2.color)
-                Spacer(minLength: 8)
-                Button("Set up AI…") { hub?.openSettings() }.buttonStyle(GNPillButtonStyle(tint: tint))
-            } else if model.isAIWriting {
-                ProgressView().controlSize(.small)
-                Text("Writing…").font(GNFont.control).foregroundStyle(GNToken.text2.color)
-                Spacer(minLength: 8)
-                Button { session.stopAI() } label: {
-                    Image(systemName: "stop.fill").font(.system(size: 11)).foregroundStyle(GNToken.onAcc.color)
-                        .frame(width: 26, height: 26).background(tint.color, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Stop")
-            } else {
-                TextField("What should the email say?", text: $model.aiPrompt)
-                    .textFieldStyle(.plain)
-                    .font(GNFont.body)
-                    .foregroundStyle(GNToken.text.color)
-                    .focused($focused)
-                    .onSubmit { session.draftWithAI(prompt: model.aiPrompt) }
-                Button("Draft") { session.draftWithAI(prompt: model.aiPrompt) }
-                    .buttonStyle(GNPillButtonStyle(tint: tint))
-                    .disabled(model.aiPrompt.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            Button { session.stopAI(); session.dismissAIMessage(); model.isAIBarOpen = false } label: {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(GNToken.text3.color).frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close")
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .background(GNToken.bgInset.color, in: RoundedRectangle(cornerRadius: GNRadius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: GNRadius.card, style: .continuous).strokeBorder(tint.color, lineWidth: 1.5))
-        .shadow(color: tint.color.opacity(0.28), radius: 10)
-        .onAppear { focused = true }
-    }
-}
-
 /// Attachment chips with their size and ×.
 struct ComposerAttachmentChips: View {
     let model: ComposerModel

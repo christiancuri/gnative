@@ -147,7 +147,9 @@ final class LiveAISettings: AISettings {
     func testConnection(_ preferences: AIPreferences) async -> ConnectionResult {
         let started = ContinuousClock.now
         do {
-            guard let provider = try await AIProviderFactory.make(choice(preferences), keys: keys, search: search) else {
+            guard let provider = try await AIProviderFactory.make(
+                choice(preferences), keys: keys, search: search, agent: LiveAIComposeService.agentOptions(preferences)
+            ) else {
                 return .failed(preferences.provider == .claudeCode || preferences.provider == .codex ? "The tool was not found." : "No key saved.")
             }
             let model = try await provider.test()

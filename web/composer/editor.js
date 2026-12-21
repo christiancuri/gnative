@@ -533,15 +533,14 @@
     post({ type: 'change' });
   };
 
-  // ---------------------------------------------------------------- AI draft (P8-02)
+  // ---------------------------------------------------------------- AI draft
 
   /**
-   * The draft the AI writes goes into its own block, **above the signature and the quote** (after what the
-   * user already typed). The text arrives in pieces; when it ends, the block becomes one `div` per line, like typed
-   * text. Text only: nothing the AI returns becomes markup.
+   * What the AI writes goes in the user's part of the body: **above the signature and the quote**. A run is
+   * `aiBegin` (a shimmering placeholder where the text will go, or the user's text dimmed in place when it is
+   * being refined), pieces of text (`aiDraftChunk`) and then `aiDraftFinish` or `aiDraftCancel`. Text only: nothing the AI returns
+   * becomes markup. Finished runs go in a history so the app can step back and forth (`aiUndo`, `aiRedo`).
    */
-  let aiBlock = null;
-  let aiText = '';
 
   /** The first node of the signature or the quote (with the "--" line and the space before them), or `null`. */
   const draftAnchor = () => {
@@ -567,85 +566,224 @@
     return quoteAnchor || signatureAnchor || null;
   };
 
+  /** The top-level nodes of the user's part: everything before the signature and the quote. */
+  const bodyNodes = () => {
+    const anchor = draftAnchor();
+    const nodes = [];
+    for (let node = editor.firstChild; node && node !== anchor; node = node.nextSibling) nodes.push(node);
+    return nodes;
+  };
+
+  const isBlankNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.trim() === '';
+    if (node.nodeType !== Node.ELEMENT_NODE) return true;
+    if (node.hasAttribute('data-gn-ai-pending')) return true;
+    return !node.querySelector('img') && node.textContent.replace(/\u00a0/g, ' ').trim() === '';
+  };
+
+  /** Plain text with line breaks, as the model should read it. */
+  const textOf = (nodes) => {
+    let out = '';
+    const walk = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) { out += node.nodeValue.replace(/\u00a0/g, ' '); return; }
+      if (node.nodeType !== Node.ELEMENT_NODE || node.hasAttribute('data-gn-ai-pending')) return;
+      if (node.tagName === 'BR') { out += '\n'; return; }
+      const block = /^(DIV|P|LI|BLOCKQUOTE|UL|OL|H[1-6])$/.test(node.tagName);
+      if (block && out && !out.endsWith('\n')) out += '\n';
+      node.childNodes.forEach(walk);
+      if (block && !out.endsWith('\n')) out += '\n';
+    };
+    nodes.forEach(walk);
+    return out.replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+  };
+
+  const htmlOf = (nodes) => {
+    const holder = document.createElement('div');
+    nodes.forEach((node) => holder.appendChild(node.cloneNode(true)));
+    return holder.innerHTML;
+  };
+
+  const userText = () => textOf(bodyNodes());
+
+  const undim = (node) => {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    node.classList.remove('gn-ai-dim');
+    if (!node.getAttribute('class')) node.removeAttribute('class');
+  };
+
+  let ai = null; // the run in progress
+  const aiHistory = []; // { before, after }: the html of the region before and after each finished run
+  let aiCursor = 0;
+  // Where the history's text sits now: the lines it occupies and the node that follows them.
+  const aiRegion = { rows: [], next: null };
+
   const renderDraft = () => {
-    if (!aiBlock) return;
-    aiBlock.replaceChildren();
-    aiText.split('\n').forEach((line, index, lines) => {
-      if (line) aiBlock.appendChild(document.createTextNode(line));
-      if (index < lines.length - 1) aiBlock.appendChild(document.createElement('br'));
+    ai.block.replaceChildren();
+    ai.text.split('\n').forEach((line, index, lines) => {
+      if (line) ai.block.appendChild(document.createTextNode(line));
+      if (index < lines.length - 1) ai.block.appendChild(document.createElement('br'));
     });
   };
 
-  // The last finished draft (the lines and the text): "Ask for changes…" rewrites it in the same place.
-  let aiLastRows = [];
-  let aiLastText = '';
-  let aiReplace = false;
-
-  const liveRows = () => aiLastRows.filter((row) => row.isConnected && row.parentNode === editor);
+  /**
+   * Starts a run and returns the text being refined ('' for a new draft). A new draft goes before the last blank line of
+   * the body (the gap before the quote or signature); a refinement replaces the user's text from its first to its last line.
+   */
+  const aiBegin = (refine) => {
+    aiDraftCancel();
+    const nodes = bodyNodes();
+    const run = { refine: false, orig: [], block: null, pending: null, text: '' };
+    if (refine) {
+      const filled = nodes.filter((node) => !isBlankNode(node));
+      if (filled.length) {
+        const first = nodes.indexOf(filled[0]);
+        const last = nodes.indexOf(filled[filled.length - 1]);
+        run.orig = nodes.slice(first, last + 1);
+        run.refine = true;
+        run.orig.forEach((node) => { if (node.nodeType === Node.ELEMENT_NODE) node.classList.add('gn-ai-dim'); });
+        // A bare text node cannot be dimmed: wrap it.
+        run.orig = run.orig.map((node) => {
+          if (node.nodeType !== Node.TEXT_NODE) return node;
+          const wrapper = document.createElement('div');
+          wrapper.className = 'gn-ai-dim';
+          node.replaceWith(wrapper);
+          wrapper.appendChild(node);
+          return wrapper;
+        });
+      }
+    }
+    if (!run.refine) {
+      const placeholder = document.createElement('div');
+      placeholder.setAttribute('data-gn-ai-pending', '1');
+      placeholder.setAttribute('contenteditable', 'false');
+      placeholder.setAttribute('aria-hidden', 'true');
+      for (let index = 0; index < 3; index++) placeholder.appendChild(document.createElement('i'));
+      const last = nodes[nodes.length - 1];
+      editor.insertBefore(placeholder, last && isBlankNode(last) ? last : draftAnchor());
+      run.pending = placeholder;
+    }
+    ai = run;
+    return run.refine ? textOf(run.orig) : '';
+  };
 
   const aiDraftChunk = (chunk) => {
-    if (!aiBlock || !aiBlock.isConnected) {
-      aiBlock = document.createElement('div');
-      aiBlock.setAttribute('data-gn-ai', '1');
-      aiText = '';
-      const rows = aiReplace ? liveRows() : [];
-      aiReplace = false;
-      if (rows.length) {
-        editor.insertBefore(aiBlock, rows[0]);
-        rows.forEach((row) => row.remove());
+    if (!ai) aiBegin(false);
+    if (!ai.block) {
+      ai.block = document.createElement('div');
+      ai.block.setAttribute('data-gn-ai', '1');
+      if (ai.refine) {
+        ai.orig[0].before(ai.block);
+        ai.orig.forEach((node) => { undim(node); node.remove(); });
       } else {
-        editor.insertBefore(aiBlock, draftAnchor());
+        ai.pending.replaceWith(ai.block);
+        ai.pending = null;
       }
-      aiLastRows = [];
-      aiLastText = '';
     }
-    aiText += String(chunk).replace(/\r\n?/g, '\n');
+    ai.text += String(chunk).replace(/\r\n?/g, '\n');
     renderDraft();
   };
 
+  /** Ends the run; true when text was inserted. */
   const aiDraftFinish = () => {
-    if (!aiBlock) return;
-    const block = aiBlock;
-    aiBlock = null;
-    if (!block.isConnected) return;
-    const text = aiText.replace(/^\n+|\n+$/g, '');
+    if (!ai) return false;
+    const run = ai;
+    const text = run.text.replace(/^\n+|\n+$/g, '');
+    if (!run.block || !text) {
+      aiDraftCancel();
+      return false;
+    }
+    ai = null;
     const fragment = document.createDocumentFragment();
     const rows = [];
-    if (text) {
-      text.split('\n').forEach((line) => {
-        const row = document.createElement('div');
-        if (line) row.appendChild(document.createTextNode(line));
-        else row.appendChild(document.createElement('br'));
-        fragment.appendChild(row);
-        rows.push(row);
-      });
-    }
-    block.replaceWith(fragment);
-    aiLastRows = rows;
-    aiLastText = text;
-    aiText = '';
+    text.split('\n').forEach((line) => {
+      const row = document.createElement('div');
+      if (line) row.appendChild(document.createTextNode(line));
+      else row.appendChild(document.createElement('br'));
+      fragment.appendChild(row);
+      rows.push(row);
+    });
+    const entry = { before: htmlOf(run.orig), after: htmlOf(rows) };
+    aiRegion.next = run.block.nextSibling;
+    aiRegion.rows = rows;
+    run.block.replaceWith(fragment);
+    // A short fade for text that arrived all at once (providers that do not stream).
+    rows.forEach((row) => {
+      row.classList.add('gn-ai-in');
+      const clean = () => { row.classList.remove('gn-ai-in'); if (!row.getAttribute('class')) row.removeAttribute('class'); };
+      row.addEventListener('animationend', clean, { once: true });
+      setTimeout(clean, 600);
+    });
+    aiHistory.length = aiCursor;
+    aiHistory.push(entry);
+    aiCursor = aiHistory.length;
     refresh();
     post({ type: 'change' });
+    return true;
   };
 
-  // "Ask for changes…": returns the text of the last draft (if it is still in the body) and marks that the next
-  // draft replaces it. With no draft in the body it returns '' and nothing is replaced.
-  const aiDraftBeginRevision = () => {
-    if (!liveRows().length) {
-      aiReplace = false;
-      return '';
-    }
-    aiReplace = true;
-    return aiLastText;
-  };
-
+  /** Ends the run keeping nothing: the placeholder goes and the text it replaced comes back. */
   const aiDraftCancel = () => {
-    aiReplace = false;
-    if (aiBlock && aiBlock.isConnected) aiBlock.remove();
-    aiBlock = null;
-    aiText = '';
+    if (!ai) return;
+    const run = ai;
+    ai = null;
+    if (run.pending) run.pending.remove();
+    if (run.block && run.block.isConnected) {
+      if (run.refine) run.orig.forEach((node) => run.block.before(node));
+      run.block.remove();
+    }
+    run.orig.forEach(undim);
     refresh();
   };
+
+  /** Puts `html` where the history's lines are (the app's own earlier output, not outside markup). */
+  const swapRows = (html) => {
+    const live = aiRegion.rows.filter((row) => row.isConnected && row.parentNode === editor);
+    if (live.length !== aiRegion.rows.length) return false;
+    const last = aiRegion.rows[aiRegion.rows.length - 1];
+    const next = last ? last.nextSibling : (aiRegion.next && aiRegion.next.isConnected ? aiRegion.next : draftAnchor());
+    const holder = document.createElement('div');
+    holder.innerHTML = html;
+    const fresh = [...holder.childNodes];
+    aiRegion.rows.forEach((row) => row.remove());
+    const fragment = document.createDocumentFragment();
+    fresh.forEach((node) => fragment.appendChild(node));
+    editor.insertBefore(fragment, next);
+    aiRegion.rows = fresh;
+    aiRegion.next = next;
+    refresh();
+    post({ type: 'change' });
+    return true;
+  };
+
+  const aiStep = (direction) => {
+    if (ai) return false;
+    const index = direction < 0 ? aiCursor - 1 : aiCursor;
+    const entry = aiHistory[index];
+    if (!entry) return false;
+    if (!swapRows(direction < 0 ? entry.before : entry.after)) {
+      aiHistory.length = 0;
+      aiCursor = 0;
+      return false;
+    }
+    aiCursor += direction;
+    return true;
+  };
+
+  /** "/" in an empty body and ⌘J ask the app for the AI bar. */
+  editor.addEventListener('keydown', (event) => {
+    if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && event.key.toLowerCase() === 'j') {
+      event.preventDefault();
+      post({ type: 'aiBar' });
+      return;
+    }
+    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+    const current = selection();
+    const anchor = current.anchorNode;
+    if (!current.isCollapsed || !inEditor(anchor) || anchor.parentElement.closest('.gmail_quote, .gmail_signature')) return;
+    if (userText() !== '') return;
+    event.preventDefault();
+    post({ type: 'aiBar' });
+  });
 
   document.execCommand('defaultParagraphSeparator', false, 'div');
   document.execCommand('styleWithCSS', false, false);
@@ -656,10 +794,13 @@
     serialize,
     setContent,
     setSignature,
+    aiBegin,
     aiDraftChunk,
     aiDraftFinish,
     aiDraftCancel,
-    aiDraftBeginRevision,
+    aiUndo: () => aiStep(-1),
+    aiRedo: () => aiStep(1),
+    userText,
     isEmpty,
     plainText: () => window.gnSerializer.plainText(editor.innerHTML),
     html: () => editor.innerHTML,

@@ -98,6 +98,8 @@ struct AIPane: View {
                         }
                     }
                     if choice.isCLI || choice == .anthropic || choice == .openAI || choice == .compatible { modelRow }
+                    if choice == .codex { speedRow }
+                    if choice.isCLI { effortRow }
                     if choice.isCLI { toolsRows }
                     if choice != .off { connectionRow }
                 }
@@ -138,6 +140,25 @@ struct AIPane: View {
                     Button("Save") { saveKey() }.buttonStyle(GNSecondaryButtonStyle()).disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+        }
+    }
+
+    /// Codex only: its fast service tier. The CLI has no flag for it, so gnative passes the `service_tier` setting.
+    private var speedRow: some View {
+        GNSettingsRow("Speed", hint: "Fast asks Codex for its fast service tier: quicker answers that use your plan faster.") {
+            GNPopup(selection: model.binding(\.ai.speed), options: [.init("Standard", value: AISpeed.standard), .init("Fast", value: AISpeed.fast)])
+        }
+    }
+
+    /// Reasoning effort of the command-line agent; `Default` leaves the tool's own setting.
+    private var effortRow: some View {
+        let levels: [AIEffortChoice] = choice == .codex ? [.low, .medium, .high, .xhigh] : [.low, .medium, .high, .xhigh, .max]
+        let titles: [AIEffortChoice: String] = [.default: "Default", .low: "Low", .medium: "Medium", .high: "High", .xhigh: "Extra high", .max: "Max"]
+        return GNSettingsRow("Effort", hint: "How much the model thinks before it answers. Higher is slower.") {
+            GNPopup(
+                selection: model.binding(\.ai.effort),
+                options: ([.default] + levels).map { .init(titles[$0] ?? "", value: $0) }
+            )
         }
     }
 

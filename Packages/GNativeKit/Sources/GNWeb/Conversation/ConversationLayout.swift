@@ -48,9 +48,10 @@ public enum ConversationLayout {
     /// as in design 60.
     public static let tailCount = 3
 
-    /// Ids open as cards at first: only the most recent message.
+    /// Ids open as cards at first: only the most recent message. A reply draft of mine is a one-line row, never the card that opens: the
+    /// last real message is (a conversation that is only drafts opens its last one).
     public static func initiallyOpen(_ messages: [ConversationMessage]) -> Set<String> {
-        messages.last.map { [$0.id] } ?? []
+        (messages.last { !$0.isDraft } ?? messages.last).map { [$0.id] } ?? []
     }
 
     /// The rows to draw. Short conversations show every message (collapsed, except the open ones). A long one shows

@@ -32,6 +32,19 @@ struct ConversationLayoutTests {
         #expect(entries == [.message(id: "m0", display: .collapsed), .message(id: "m1", display: .collapsed), .message(id: "m2", display: .card)])
     }
 
+    @Test func aTrailingReplyDraftDoesNotTakeTheOpenCard() {
+        var list = messages(3)
+        list[2].isDraft = true
+        #expect(ConversationLayout.initiallyOpen(list) == ["m1"])
+        // A conversation of drafts only still opens its last one.
+        let drafts = messages(2).map { message -> ConversationMessage in
+            var copy = message
+            copy.isDraft = true
+            return copy
+        }
+        #expect(ConversationLayout.initiallyOpen(drafts) == ["m1"])
+    }
+
     @Test func fiveMessagesIsStillShort() {
         let list = messages(5)
         let entries = ConversationLayout.entries(messages: list, open: ["m4"], showEarlier: false, calendar: calendar)

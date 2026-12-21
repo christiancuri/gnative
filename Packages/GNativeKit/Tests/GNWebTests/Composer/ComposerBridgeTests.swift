@@ -7,6 +7,7 @@ struct ComposerBridgeParsingTests {
     @Test func parsesTheFiveMessages() {
         #expect(ComposerBridgeMessage.parse(#"{"type":"ready"}"#) == .ready)
         #expect(ComposerBridgeMessage.parse(#"{"type":"change"}"#) == .change)
+        #expect(ComposerBridgeMessage.parse(#"{"type":"aiBar"}"#) == .aiBar)
         #expect(ComposerBridgeMessage.parse(#"{"type":"empty","empty":true}"#) == .empty(true))
         #expect(ComposerBridgeMessage.parse(#"{"type":"images","bytes":2048}"#) == .images(2048))
         var state = EditorFormatState()
@@ -103,10 +104,82 @@ struct ComposerEditorPageTests {
         controller.setContent("<div>Hi,</div>")
         controller.aiDraftChunk("Line one\nLi")
         controller.aiDraftChunk("ne two")
-        controller.aiDraftFinish()
+        await controller.aiDraftFinish()
         let text = await controller.plainText()
         #expect(text.contains("Line one"))
         #expect(text.contains("Line two"))
+    }
+
+    private static let reply = "<div><br></div><div class=\"gmail_quote\"><div class=\"gmail_attr\">On Mon, Ana wrote:<br></div>"
+        + "<blockquote class=\"gmail_quote\">Quoted words</blockquote></div>"
+
+    @Test func userTextLeavesOutTheQuoteAndTheSignature() async throws {
+        let controller = try #require(await ready())
+        controller.setContent("<div>Hello Ana</div><div>Second line</div>" + Self.reply)
+        controller.setSignature("<div>Lia</div>")
+        #expect(await controller.userText() == "Hello Ana\nSecond line")
+    }
+
+    @Test func aDraftShowsAShimmerThenTheTextAboveTheQuoteAndNeverInTheMessage() async throws {
+        let controller = try #require(await ready())
+        controller.setContent(Self.reply)
+        #expect(await controller.aiBegin(refine: false) == "")
+        let pending = try await controller.webView.callAsyncJavaScript(
+            "return document.querySelectorAll('[data-gn-ai-pending]').length;", arguments: [:], in: nil, contentWorld: .world(name: "gn-composer")
+        )
+        #expect(pending as? Int == 1)
+        // A message sent while the placeholder is up carries no trace of it.
+        #expect(!(await controller.serialize()).contains("data-gn-ai"))
+        controller.aiDraftChunk("Thanks Ana,\nsee you ")
+        controller.aiDraftChunk("Friday.")
+        #expect(await controller.aiDraftFinish())
+        let html = await controller.html()
+        #expect(!html.contains("data-gn-ai"))
+        let body = await controller.userText()
+        #expect(body == "Thanks Ana,\nsee you Friday.")
+        let text = await controller.plainText()
+        #expect(try #require(text.range(of: "Friday")).lowerBound < #require(text.range(of: "Quoted words")).lowerBound)
+    }
+
+    @Test func refiningReplacesTheUsersTextAndStoppingBringsItBack() async throws {
+        let controller = try #require(await ready())
+        controller.setContent("<div>hey ana, cant make friday</div>" + Self.reply)
+        #expect(await controller.aiBegin(refine: true) == "hey ana, cant make friday")
+        controller.aiDraftChunk("Hi Ana, ")
+        controller.aiDraftCancel()
+        #expect(await controller.userText() == "hey ana, cant make friday")
+        #expect(!(await controller.html()).contains("gn-ai-dim"))
+
+        #expect(await controller.aiBegin(refine: true) == "hey ana, cant make friday")
+        controller.aiDraftChunk("Hi Ana, I can't make Friday.")
+        #expect(await controller.aiDraftFinish())
+        #expect(await controller.userText() == "Hi Ana, I can't make Friday.")
+        #expect((await controller.plainText()).contains("Quoted words"))
+    }
+
+    @Test func aiChangesStepBackAndForth() async throws {
+        let controller = try #require(await ready())
+        controller.setContent("<div><br></div>" + Self.reply)
+        #expect(await controller.aiUndo() == false)
+        await controller.aiBegin(refine: false)
+        controller.aiDraftChunk("First draft")
+        await controller.aiDraftFinish()
+        let first = await controller.aiBegin(refine: true)
+        #expect(first == "First draft")
+        controller.aiDraftChunk("Second draft")
+        await controller.aiDraftFinish()
+        #expect(await controller.userText() == "Second draft")
+        #expect(await controller.aiUndo())
+        #expect(await controller.userText() == "First draft")
+        #expect(await controller.aiUndo())
+        #expect(await controller.userText() == "")
+        #expect(await controller.aiUndo() == false)
+        #expect(await controller.aiRedo())
+        #expect(await controller.userText() == "First draft")
+        #expect(await controller.aiRedo())
+        #expect(await controller.userText() == "Second draft")
+        #expect(await controller.aiRedo() == false)
+        #expect((await controller.plainText()).contains("Quoted words"))
     }
 
     @Test func themeVariablesReachThePage() async throws {

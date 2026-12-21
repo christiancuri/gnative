@@ -42,6 +42,17 @@ struct ComposerModelTests {
         )
     }
 
+    @Test func aSnapshotKeepsEverythingEvenWithoutARecipient() {
+        let model = make(mode: .reply, source: Self.source())
+        model.to = []
+        model.subject = "Re: Q1 roadmap"
+        #expect(model.makeOutgoing(html: "<div>Hi</div>", plainText: "Hi") == nil)
+        let draft = model.snapshot(html: "<div>Hi</div>", plainText: "Hi")
+        #expect(draft.draftID == model.id && draft.subject == "Re: Q1 roadmap" && draft.html == "<div>Hi</div>")
+        model.restore(draft)
+        #expect(model.subject == "Re: Q1 roadmap" && model.bodyHTML == "<div>Hi</div>")
+    }
+
     @Test func replyGoesToTheSenderAndKeepsTheReceivingAddress() {
         let model = make(mode: .reply, source: Self.source())
         #expect(model.to.map(\.email) == ["tomas@nodo.example"])

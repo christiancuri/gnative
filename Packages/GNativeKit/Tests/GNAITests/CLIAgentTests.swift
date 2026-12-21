@@ -207,6 +207,44 @@ struct CodexAgentTests {
     }
 }
 
+@Suite("GNAI agent speed and effort", .serialized)
+struct AgentOptionsTests {
+    private func args(_ build: (URL) -> any AIProvider, request: AIRequest = cliRequest()) async throws -> [String] {
+        let dir = TempDirectory()
+        let program = try dir.script("agent", """
+        printf '%s\\n' "$@" > "\(dir.url.path)/args"
+        cat > /dev/null
+        echo '{"type":"turn.completed"}'
+        echo '{"type":"result","result":"ok","is_error":false}'
+        """)
+        _ = try? await collectText(build(program).stream(request))
+        return dir.read("args").components(separatedBy: "\n")
+    }
+
+    @Test func codexFastAddsTheServiceTier() async throws {
+        let fast = try await args({ CodexAgentProvider(program: $0).withSearchDirs([]).withFast(true) })
+        #expect(zip(fast, fast.dropFirst()).contains { $0 == "-c" && $1 == "service_tier=\"fast\"" })
+        let standard = try await args({ CodexAgentProvider(program: $0).withSearchDirs([]).withFast(false) })
+        #expect(!standard.contains { $0.contains("service_tier") })
+        let perRequest = try await args({ CodexAgentProvider(program: $0).withSearchDirs([]) }, request: cliRequest(fast: true))
+        #expect(perRequest.contains("service_tier=\"fast\""))
+    }
+
+    @Test func codexDefaultEffortAppliesUnlessTheRequestSetsOne() async throws {
+        let defaulted = try await args({ CodexAgentProvider(program: $0).withSearchDirs([]).withDefaultEffort(.xhigh) })
+        #expect(defaulted.contains("model_reasoning_effort=\"xhigh\""))
+        let override = try await args({ CodexAgentProvider(program: $0).withSearchDirs([]).withDefaultEffort(.xhigh) }, request: cliRequest(effort: .low))
+        #expect(override.contains("model_reasoning_effort=\"low\"") && !override.contains("model_reasoning_effort=\"xhigh\""))
+    }
+
+    @Test func claudeDefaultEffortIsPassedAsTheFlag() async throws {
+        let list = try await args({ ClaudeAgentProvider(program: $0).withSearchDirs([]).withDefaultEffort(.high) })
+        #expect(zip(list, list.dropFirst()).contains { $0 == "--effort" && $1 == "high" })
+        let none = try await args({ ClaudeAgentProvider(program: $0).withSearchDirs([]) })
+        #expect(!none.contains("--effort"))
+    }
+}
+
 @Suite("GNAI local agent detection", .serialized)
 struct LocalAgentTests {
     private static let claudeSignedIn = """

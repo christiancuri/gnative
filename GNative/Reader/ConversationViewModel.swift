@@ -180,6 +180,13 @@ final class ConversationViewModel {
 
     func message(_ id: String) -> ConversationMessage? { content?.messages.first { $0.id == id } }
 
+    /// A reply draft of mine was clicked: its text goes into the reply box, which takes the focus.
+    func openDraft(_ id: String) {
+        guard let message = message(id), message.isDraft else { return }
+        if replyText.isEmpty { replyText = message.snippet.trimmingCharacters(in: .whitespacesAndNewlines) }
+        isReplyFocused = true
+    }
+
     func toggleOpen(_ id: String) {
         if open.contains(id) { open.remove(id) } else { open.insert(id) }
     }

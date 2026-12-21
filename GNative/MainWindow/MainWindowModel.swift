@@ -62,6 +62,8 @@ final class MainWindowModel {
     var readerHidden = false
     @ObservationIgnored private var scoped: VisibleAccountsDataSource?
     @ObservationIgnored private var exhaustedList: LoadMoreKey?
+    /// Marks what the user opens as read, by the setting (`AutoReadController`).
+    @ObservationIgnored private(set) var autoRead: AutoReadController?
     @ObservationIgnored private var loadMoreRetryAt = ContinuousClock.now
     @ObservationIgnored private var scrollReportedAt = ContinuousClock.now
 
@@ -140,8 +142,8 @@ final class MainWindowModel {
         self.calendar = calendar
         self.clock = clock
         selection = MailSelectionModel(accountIDs: [])
-        selection.onFocusChange = { [weak self] in self?.saveCurrentRoute() }
         coordinator = makeCoordinator(dataSource)
+        wireSelection()
     }
 
     private func makeCoordinator(_ source: any MainWindowDataSource) -> WindowListCoordinator {
@@ -515,6 +517,23 @@ final class MainWindowModel {
 }
 
 extension MainWindowModel {
+    /// A change of the open conversation saves the route and, by the "Mark as read" setting, marks it read.
+    func wireSelection() {
+        let autoRead = AutoReadController(selection: selection) { [weak self] keys in self?.perform(.markRead, on: keys) }
+        autoRead.isAppActive = { NSApp.isActive }
+        self.autoRead = autoRead
+        selection.onFocusChange = { [weak self] in
+            self?.saveCurrentRoute()
+            self?.autoRead?.focusChanged()
+        }
+    }
+
+    /// Applies "Mark as read" from Settings › Reading.
+    func applyReading(_ reading: ReadingPreferences) {
+        autoRead?.policy = reading.markRead
+        autoRead?.delay = TimeInterval(reading.markReadDelaySeconds)
+    }
+
     /// Opening a mailbox or label that was never read fetches its first page at once, whatever the sync cycle is doing.
     func openCurrentMailbox() {
         openingTask?.cancel()

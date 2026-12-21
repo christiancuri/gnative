@@ -62,6 +62,10 @@ extension AccountSync {
             try await store.deleteDraft(accountID: accountID, id: draft.id)
             return
         }
+        if Self.hasNoUserText(draft) {
+            try await dropEmptyDraft(draft)
+            return
+        }
         let raw = try await mime(for: draft, account: account)
         let remote: GmailDraft
         if let remoteID = draft.remoteID {
@@ -76,6 +80,30 @@ extension AccountSync {
         current.threadID = remote.message?.threadId ?? current.threadID
         if current.updatedAt == draft.updatedAt { current.syncState = .synced }
         try await store.save(draft: current)
+    }
+
+    /// A draft with nothing the user wrote: only the quoted original of a reply or forward, or no text, subject or recipient at all.
+    static func hasNoUserText(_ draft: Draft) -> Bool {
+        let (text, hasQuote) = QuoteDetector.draftText(html: draft.bodyHTML)
+        guard text.isEmpty else { return false }
+        let hasHeaders = !draft.subject.isEmpty || !draft.to.isEmpty || !draft.cc.isEmpty || !draft.bcc.isEmpty
+        return hasQuote || !hasHeaders
+    }
+
+    /// An empty draft never reaches Gmail (a reply started and abandoned would leave a "You" message with only the quote in the thread).
+    /// One that was saved while it still had text is deleted there, and the local row goes: typing again saves it afresh.
+    private func dropEmptyDraft(_ draft: Draft) async throws {
+        if let remote = draft.remoteID {
+            do { try await client.deleteDraft(id: remote) } catch let error as GmailError where error.status == 404 {}
+            try await removeDraftMessage(draft)
+        }
+        try await store.deleteDraft(accountID: accountID, id: draft.id)
+    }
+
+    private func removeDraftMessage(_ draft: Draft) async throws {
+        guard let messageID = draft.messageID else { return }
+        try await store.deleteMessages(accountID: accountID, messageIDs: [messageID])
+        if let thread = draft.threadID { emit(.threadsChanged([thread])) }
     }
 
     private func mime(for draft: Draft, account: Account) async throws -> Data {

@@ -6,6 +6,8 @@ public struct CodexAgentProvider: AIProvider {
 
     private let program: URL
     private var model: String?
+    private var fast = false
+    private var defaultEffort: Effort?
     private var idleTimeout = CLIRunner.defaultIdleTimeout
     private var totalTimeout = CLIRunner.defaultTotalTimeout
     private var searchDirs: @Sendable () async -> [URL] = { await AgentSearch.shared.defaultSearchDirs() }
@@ -21,6 +23,20 @@ public struct CodexAgentProvider: AIProvider {
     public func withModel(_ model: String) -> CodexAgentProvider {
         var copy = self
         copy.model = model
+        return copy
+    }
+
+    /// Fast service tier (`-c service_tier="fast"`). `--ignore-user-config` drops the user's own tier, so it is passed here.
+    public func withFast(_ fast: Bool) -> CodexAgentProvider {
+        var copy = self
+        copy.fast = fast
+        return copy
+    }
+
+    /// The effort for requests that do not set one.
+    public func withDefaultEffort(_ effort: Effort?) -> CodexAgentProvider {
+        var copy = self
+        copy.defaultEffort = effort
         return copy
     }
 
@@ -53,7 +69,9 @@ public struct CodexAgentProvider: AIProvider {
         }
         if let model { arguments += ["--model", model] }
         // `codex exec -c model_reasoning_effort=...` (no own flag, and no fast mode in `--help`).
-        if let effort = request.effort { arguments += ["-c", "model_reasoning_effort=\"\(effort.rawValue)\""] }
+        if let effort = request.effort ?? defaultEffort { arguments += ["-c", "model_reasoning_effort=\"\(effort.rawValue)\""] }
+        // `service_tier` is a config key; the CLI has no flag for it. Both `fast` on the request and the provider turn it on.
+        if fast || request.fast { arguments += ["-c", "service_tier=\"fast\""] }
         // `exec` has no system prompt: the instructions go at the start of stdin (`-` = read from it).
         let stdin = "<instructions>\n\(request.system)\n</instructions>\n\n\(cliTranscript(request))"
         let spec = CLISpec(

@@ -11,7 +11,7 @@ struct LiveAIComposeService: AIComposeService {
 
     func assistant() async -> (assistant: AIAssistant, preferences: AIPreferences) {
         let prefs = await preferences()
-        guard prefs.enabled, let provider = try? await AIProviderFactory.make(Self.choice(prefs), keys: keys) else {
+        guard prefs.enabled, let provider = try? await AIProviderFactory.make(Self.choice(prefs), keys: keys, agent: Self.agentOptions(prefs)) else {
             return (AIAssistant(provider: nil), prefs)
         }
         return (AIAssistant(provider: provider), prefs)
@@ -29,6 +29,14 @@ struct LiveAIComposeService: AIComposeService {
         }
     }
 
+    /// Speed (Codex) and effort (both CLIs) from Settings › AI.
+    static func agentOptions(_ prefs: AIPreferences) -> AIAgentOptions {
+        AIAgentOptions(
+            fast: prefs.provider == .codex && prefs.speed == .fast,
+            effort: prefs.effort == .default ? nil : Effort(rawValue: prefs.effort.rawValue)
+        )
+    }
+
     func availability() async -> AIAvailability {
         await assistant().assistant.isConfigured ? .ready : .notConfigured
     }
@@ -39,7 +47,15 @@ struct LiveAIComposeService: AIComposeService {
                 do {
                     let (assistant, prefs) = await self.assistant()
                     let writing = prefs.writingInstructions.isEmpty ? nil : prefs.writingInstructions
-                    let stream = try assistant.draft(instruction: request.prompt, context: request.replyContext, writingInstructions: writing)
+                    // A reply is written from the thread (body only); an empty prompt then means "a suitable reply".
+                    let stream: AIStream
+                    if let context = request.replyContext, !context.isEmpty {
+                        stream = try assistant.quickReply(
+                            thread: context, instruction: request.prompt.isEmpty ? nil : request.prompt, writingInstructions: writing
+                        )
+                    } else {
+                        stream = try assistant.draft(instruction: request.prompt, context: nil, writingInstructions: writing)
+                    }
                     var text = ""
                     var emitted = 0
                     for try await chunk in stream {
@@ -54,10 +70,42 @@ struct LiveAIComposeService: AIComposeService {
                     }
                     continuation.finish()
                 } catch {
-                    continuation.finish(throwing: error)
+                    continuation.finish(throwing: Self.composeError(error))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// "Describe your change": rewrites the text already in the body (no subject line, no parsing).
+    func refine(_ request: AIRefineRequest) -> AsyncThrowingStream<String, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let (assistant, prefs) = await self.assistant()
+                    let writing = prefs.writingInstructions.isEmpty ? nil : prefs.writingInstructions
+                    let stream = try assistant.refine(
+                        text: request.text, instruction: request.instruction, context: request.replyContext, writingInstructions: writing
+                    )
+                    for try await chunk in stream {
+                        guard case let .text(piece) = chunk else { continue }
+                        continuation.yield(piece)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: Self.composeError(error))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// What the composer needs to know about a failure: set up AI again, or just try again.
+    static func composeError(_ error: any Error) -> AIComposeError {
+        if error is CancellationError { return .failed }
+        switch AIError.from(error) {
+        case .notConfigured, .unauthorized, .cliNotFound, .notSignedIn: return .notConfigured
+        default: return .failed
         }
     }
 

@@ -50,6 +50,7 @@ final class AppEnvironment {
         preferences.applyTheme()
         main.nextSelection = app.list.nextSelection
         main.swipes = app.list
+        main.applyReading(app.reading)
         main.darkMessageBackgrounds = app.appearance.useDarkBackgroundsForMessages
         main.messageZoom = LivePreferences.zoom(for: app.appearance.textSize)
         main.shortcutSet = app.shortcuts.set

@@ -21,6 +21,12 @@ public struct AIAssistant: Sendable {
         return provider.stream(AITasks.draftRequest(instruction: instruction, context: context, writingInstructions: writingInstructions))
     }
 
+    /// Rewrites the user's draft following a change request (body only), streamed.
+    public func refine(text: String, instruction: String, context: String? = nil, writingInstructions: String? = nil) throws(AIError) -> AIStream {
+        let provider = try configured()
+        return provider.stream(AITasks.refineRequest(text: text, instruction: instruction, context: context, writingInstructions: writingInstructions))
+    }
+
     /// Quick reply to the conversation (body only), streamed.
     public func quickReply(thread: String, instruction: String? = nil, writingInstructions: String? = nil) throws(AIError) -> AIStream {
         let provider = try configured()
@@ -72,13 +78,25 @@ public enum AIProviderChoice: Equatable, Sendable {
 }
 
 /// Builds the provider of a choice. It returns nil, never a half-configured provider, when the user chose none or the key is missing.
+/// How the command-line agents run (Settings › AI › Speed and Effort). Other providers ignore it.
+public struct AIAgentOptions: Equatable, Sendable {
+    public var fast = false
+    public var effort: Effort?
+
+    public init(fast: Bool = false, effort: Effort? = nil) {
+        self.fast = fast
+        self.effort = effort
+    }
+}
+
 public enum AIProviderFactory {
     public static let anthropicID = "anthropic"
     public static let openAIID = "openai"
     public static let openAICompatibleID = "openai-compatible"
 
     public static func make(
-        _ choice: AIProviderChoice, keys: any APIKeyStore, search: AgentSearch = .shared, session: URLSession = AISession.make()
+        _ choice: AIProviderChoice, keys: any APIKeyStore, search: AgentSearch = .shared, session: URLSession = AISession.make(),
+        agent: AIAgentOptions = AIAgentOptions()
     ) async throws(AIError) -> (any AIProvider)? {
         switch choice {
         case .none:
@@ -93,11 +111,11 @@ public enum AIProviderFactory {
             guard var provider = await ClaudeAgentProvider.locate(search: search) else { return nil }
             if let model { provider = provider.withModel(model) }
             if let shortModel { provider = provider.withShortModel(shortModel) }
-            return provider
+            return provider.withDefaultEffort(agent.effort)
         case let .codexCLI(model):
             guard var provider = await CodexAgentProvider.locate(search: search) else { return nil }
             if let model { provider = provider.withModel(model) }
-            return provider
+            return provider.withFast(agent.fast).withDefaultEffort(agent.effort)
         }
     }
 

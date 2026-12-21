@@ -7,6 +7,7 @@ public struct ClaudeAgentProvider: AIProvider {
     private let program: URL
     private var model = AnthropicProvider.defaultModel
     private var shortModel = AnthropicProvider.defaultShortModel
+    private var defaultEffort: Effort?
     private var idleTimeout = CLIRunner.defaultIdleTimeout
     private var totalTimeout = CLIRunner.defaultTotalTimeout
     private var searchDirs: @Sendable () async -> [URL] = { await AgentSearch.shared.defaultSearchDirs() }
@@ -21,6 +22,13 @@ public struct ClaudeAgentProvider: AIProvider {
     public func withModel(_ model: String) -> ClaudeAgentProvider {
         var copy = self
         copy.model = model
+        return copy
+    }
+
+    /// The effort for requests that do not set one (only passed when the model supports it).
+    public func withDefaultEffort(_ effort: Effort?) -> ClaudeAgentProvider {
+        var copy = self
+        copy.defaultEffort = effort
         return copy
     }
 
@@ -56,7 +64,7 @@ public struct ClaudeAgentProvider: AIProvider {
             "--model", model, "--system-prompt", request.system,
         ]
         // `claude --help`: `--effort <low|medium|high|xhigh|max>`. There is no fast mode flag.
-        if let effort = request.effort, modelCaps(.claudeCLI, model).supportsEffort(effort) {
+        if let effort = request.effort ?? defaultEffort, modelCaps(.claudeCLI, model).supportsEffort(effort) {
             arguments += ["--effort", effort.rawValue]
         }
         let spec = CLISpec(

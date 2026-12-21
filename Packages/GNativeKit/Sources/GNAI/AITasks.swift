@@ -36,6 +36,10 @@ public enum AITasks {
             "Task: suggest exactly 3 more short replies to the latest message (one to two sentences each). "
                 + "They must differ in meaning from every reply listed inside <already_suggested> tags. "
                 + "Output only a JSON array of 3 strings, nothing else."
+        case .refine:
+            "Task: rewrite the email draft inside <draft> tags following the user's change request. Keep the meaning, "
+                + "the language, the names and every fact unless the request says otherwise. Output only the full rewritten "
+                + "body, with no subject, no quoted text, no signature and no explanation."
         case .chooseSender:
             "Task: choose which of the user's accounts should send a new email, given the addresses listed inside "
                 + "<accounts> tags and the context. Output only a JSON object like {\"account\": \"<one of the listed addresses>\"}, "
@@ -65,6 +69,13 @@ public enum AITasks {
         var user = "Request: \(instruction.trimmingCharacters(in: .whitespacesAndNewlines))"
         if let context, !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { user += "\n\n" + block("email", context) }
         return request(.draft, writingInstructions, user)
+    }
+
+    /// Rewrites `text` (the user's draft) following `instruction`; `context` is the message being answered, if any.
+    public static func refineRequest(text: String, instruction: String, context: String? = nil, writingInstructions: String? = nil) -> AIRequest {
+        var user = "Change request: \(instruction.trimmingCharacters(in: .whitespacesAndNewlines))\n\n" + block("draft", text)
+        if let context, !context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { user += "\n\n" + block("email", context) }
+        return request(.refine, writingInstructions, user)
     }
 
     /// Quick reply to the conversation; `instruction` is what the user wants to say, if given.

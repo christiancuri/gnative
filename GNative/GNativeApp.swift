@@ -61,7 +61,7 @@ struct GNativeApp: App {
         .defaultSize(width: 780, height: 680)
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)
-        SettingsScene(main: model)
+        SettingsScene(main: model, updater: updater)
         SystemScenes(main: model, composer: composer)
         #if DEBUG
         KitCatalogScene()

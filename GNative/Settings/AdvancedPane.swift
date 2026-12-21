@@ -7,6 +7,7 @@ struct AdvancedPane: View {
     @State private var usage: [CacheUsageItem] = []
     @State private var confirm: Maintenance?
     @State private var done: String?
+    @Environment(Updater.self) private var updater: Updater?
 
     private var admin: any AccountAdmin { model.services.accounts }
 
@@ -68,10 +69,20 @@ struct AdvancedPane: View {
             SettingsGroup(title: "Updates") {
                 GNSettingsCard {
                     PopupRow(title: "Software Updates", selection: model.binding(\.general.softwareUpdates), label: \.settingsTitle)
+                    if let updater {
+                        GNSettingsRow("Check for Updates", hint: updater.statusText()) {
+                            Button("Check for Updates…") { updater.checkForUpdates() }
+                                .buttonStyle(GNSecondaryButtonStyle())
+                                .disabled(!updater.isAvailable)
+                        }
+                    }
                 }
             }
         }
-        .task { usage = await admin.cacheUsage() }
+        .task {
+            updater?.refresh()
+            usage = await admin.cacheUsage()
+        }
         .confirmationDialog(
             confirm == .resetCache ? "Reset the cache?" : "Reset favorites?",
             isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),

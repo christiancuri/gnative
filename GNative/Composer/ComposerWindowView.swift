@@ -66,6 +66,9 @@ struct ComposerWindowView: View {
             GNIconButton("photo", label: "Insert Image") { session.chooseImage() }
             Spacer(minLength: 8)
             Text(model.draftStatusText(short: true)).font(GNFont.hint).foregroundStyle(GNToken.text3.color).padding(.trailing, 6)
+            GNIconButton("trash", label: "Discard Draft") { hub.discard(model) }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .help("Discard Draft (⇧⌘D)")
             GNIconButton("clock", label: "Send Later", isActive: model.schedule != nil) { laterOpen.toggle() }
             sendButton
         }
@@ -185,7 +188,7 @@ struct ComposerWindowView: View {
         HStack {
             if session.showsFormatBar { ComposerFormatBar(session: session) }
             Spacer(minLength: 8)
-            Button { model.isAIBarOpen.toggle() } label: {
+            Button { session.openAIBar() } label: {
                 Label("Draft with AI", systemImage: "sparkles").font(GNFont.control).foregroundStyle(GNToken.text.color)
                     .padding(.horizontal, 12)
                     .frame(height: 28)
@@ -193,6 +196,8 @@ struct ComposerWindowView: View {
                     .overlay(Capsule().strokeBorder(GNToken.border.color))
             }
             .buttonStyle(.plain)
+            .keyboardShortcut("j", modifiers: .command)
+            .help("Draft with AI (⌘J)")
         }
         .padding(.horizontal, 16)
         .frame(height: 44)

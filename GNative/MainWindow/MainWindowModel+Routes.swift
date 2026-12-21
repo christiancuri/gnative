@@ -52,6 +52,10 @@ extension MainWindowModel {
     func reopenPendingThread() {
         guard let key = pendingThread else { return }
         pendingThread = nil
-        if selection.focused == nil, selection.rows.contains(where: { $0.key == key }) { selection.selectOnly(key) }
+        guard selection.focused == nil, selection.rows.contains(where: { $0.key == key }) else { return }
+        // Putting the open conversation back at launch is not the user opening it: it stays unread.
+        autoRead?.isSuppressed = true
+        selection.selectOnly(key)
+        autoRead?.isSuppressed = false
     }
 }

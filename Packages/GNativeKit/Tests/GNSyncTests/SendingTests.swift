@@ -187,6 +187,39 @@ private func outgoing(_ subject: String = "Hi there", to: String = "bob@example.
         #expect(try await env.store.draft(accountID: env.id, id: "d1")?.remoteID == remote)
     }
 
+    private let quoteOnly = "<div><br></div><div class=\"gmail_quote\"><div class=\"gmail_attr\">On Mon, Bob wrote:<br></div>"
+        + "<blockquote class=\"gmail_quote\">Original text</blockquote></div>"
+
+    @Test func aReplyWithOnlyTheQuoteIsNeverUploaded() async throws {
+        let env = try await synced()
+        try await env.sync.saveDraft(Draft(id: "r1", accountID: env.id, subject: "Re: Hi", to: [EmailAddress(email: "bob@example.test")], bodyHTML: quoteOnly))
+        await env.sync.syncNow()
+        #expect(env.gmail.with { $0.drafts.isEmpty })
+        #expect(try await env.store.draft(accountID: env.id, id: "r1") == nil)
+    }
+
+    @Test func aReplyWithTextIsUploadedAndEmptyingItDeletesTheRemoteCopy() async throws {
+        let env = try await synced()
+        let typed = "<div>Sounds good</div>" + quoteOnly
+        try await env.sync.saveDraft(Draft(id: "r1", accountID: env.id, subject: "Re: Hi", to: [EmailAddress(email: "bob@example.test")], bodyHTML: typed))
+        await env.sync.syncNow()
+        #expect(env.gmail.with { $0.drafts.count } == 1)
+        try await env.sync.saveDraft(Draft(id: "r1", accountID: env.id, subject: "Re: Hi", to: [EmailAddress(email: "bob@example.test")], bodyHTML: quoteOnly))
+        env.clock.advance(1)
+        await env.sync.syncNow()
+        #expect(env.gmail.with { $0.drafts.isEmpty })
+        #expect(try await env.store.draft(accountID: env.id, id: "r1") == nil)
+    }
+
+    @Test func aBlankNewDraftIsNotUploadedButOneWithARecipientIs() async throws {
+        let env = try await synced()
+        try await env.sync.saveDraft(Draft(id: "blank", accountID: env.id, bodyHTML: "<div><br></div>"))
+        try await env.sync.saveDraft(Draft(id: "to", accountID: env.id, to: [EmailAddress(email: "bob@example.test")], bodyHTML: "<div><br></div>"))
+        await env.sync.syncNow()
+        #expect(env.gmail.with { $0.drafts.count } == 1)
+        #expect(try await env.store.draft(accountID: env.id, id: "blank") == nil)
+    }
+
     @Test func discardingDeletesTheRemoteDraft() async throws {
         let env = try await synced()
         try await env.sync.saveDraft(draft(env))

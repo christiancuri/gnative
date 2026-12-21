@@ -37,12 +37,70 @@ enum ComposerCapture {
         model.draftSaved(at: model.now)
     }
 
+    /// A reply to a fictitious message, in the right pane, with the AI bar open. `run` moves the AI along once the editor is up.
+    private static func aiReply(
+        service: FakeAIComposeService, userText: String? = nil, run: (@MainActor (ComposerSession) async -> Void)? = nil
+    ) async -> AnyView {
+        let hub = await hub(ai: service)
+        let source = ReplySource(
+            threadKey: ThreadKey(accountID: FixtureDataSource.atelier, threadID: "t-ai"), messageID: "m-ai",
+            sender: EmailAddress(name: "Marta Lins", email: "marta@prado.example"), to: [EmailAddress(email: "lia@atelier.example")],
+            subject: "Prado logo, round 3", date: hub.main.now,
+            plainText: "Hi Lia, can you confirm the pantone for the stamp before Friday? Thanks, Marta"
+        )
+        hub.compose(mode: .reply, source: source, body: userText)
+        guard let panel = hub.panel else { return mainWindow(hub) }
+        panel.isAIBarOpen = true
+        let session = hub.session(for: panel)
+        if let run {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1500))
+                await run(session)
+            }
+        }
+        return mainWindow(hub)
+    }
+
+    private static var aiScenarios: [Scenario] {
+        let wide = CGSize(width: 1440, height: 900)
+        return [
+            Scenario(name: "ai-bar-idle", size: wide) { await aiReply(service: FakeAIComposeService(delay: .zero)) },
+            Scenario(name: "ai-bar-writing", size: wide) {
+                await aiReply(service: FakeAIComposeService(delay: .zero, startDelay: .seconds(120))) { session in
+                    session.model.aiPrompt = "Confirm the pantone and say I will send the proof on Thursday"
+                    session.submitAI()
+                }
+            },
+            Scenario(name: "ai-bar-streaming", size: wide) {
+                await aiReply(service: FakeAIComposeService(delay: .milliseconds(350))) { session in
+                    session.model.aiPrompt = "Confirm the pantone and say I will send the proof on Thursday"
+                    session.submitAI()
+                }
+            },
+            Scenario(name: "ai-bar-refine", size: wide) {
+                await aiReply(service: FakeAIComposeService(delay: .zero)) { session in
+                    session.model.aiPrompt = "Confirm the pantone and say I will send the proof on Thursday"
+                    session.submitAI()
+                }
+            },
+            Scenario(name: "ai-bar-error", size: wide) {
+                await aiReply(service: FakeAIComposeService(delay: .milliseconds(50), fails: true)) { session in session.submitAI() }
+            },
+            Scenario(name: "ai-bar-setup-popover", size: CGSize(width: 360, height: 190)) {
+                AnyView(
+                    AISetupPopover(tint: AccountTint(darkHex: "#e5c24a", lightHex: "#a77c00"), notNow: {}, setUp: {}).background(GNToken.bgSurface.color)
+                        .frame(width: 360, height: 190)
+                )
+            },
+        ]
+    }
+
     private static func mainWindow(_ hub: ComposerHub) -> AnyView {
         AnyView(MainWindowView(model: hub.main).environment(\.composerHub, hub).frame(width: 1440, height: 900))
     }
 
     private static var scenarios: [Scenario] {
-        [
+        aiScenarios + [
             Scenario(name: "panel-new", size: CGSize(width: 1440, height: 900)) {
                 let hub = await hub()
                 hub.compose()

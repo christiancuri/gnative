@@ -60,4 +60,10 @@ public enum NotifyScope: String, Codable, CaseIterable, Sendable { case all, inb
 public enum ShortcutSet: String, Codable, CaseIterable, Sendable { case gnative, appleMail, gmail }
 
 /// Which AI the user chose. `claudeCode` and `codex` run the user's own CLI; the others take a key kept in the Keychain.
+/// Codex's service tier: Fast is quicker (and uses the plan faster), Standard is the CLI default.
+public enum AISpeed: String, Codable, CaseIterable, Sendable { case standard, fast }
+
+/// Reasoning effort for Codex and the Claude CLI. `default` passes nothing. The raw values are what both CLIs take.
+public enum AIEffortChoice: String, Codable, CaseIterable, Sendable { case `default`, low, medium, high, xhigh, max }
+
 public enum AIProvider: String, Codable, CaseIterable, Sendable { case anthropic, openai, google, localAgent, claudeCode, codex, openAICompatible }

@@ -45,6 +45,14 @@ public enum QuoteDetector {
         return QuoteSplit(body: lossyUTF8(bytes[..<start]), quoted: lossyUTF8(bytes[start...]), kind: kind)
     }
 
+    /// What the user wrote in a reply or forward draft: the visible text before the quote (all of it when there is no quote), and whether
+    /// a quote is there. A draft that holds only the quoted original has no text ("empty draft").
+    public static func draftText(html: String) -> (text: String, hasQuote: Bool) {
+        let bytes = Array(html.utf8)
+        guard let (start, _) = findQuoteHTML(bytes) else { return (HTMLText.visibleText(html), false) }
+        return (HTMLText.visibleText(lossyUTF8(bytes[..<start])), true)
+    }
+
     public static func splitText(_ text: String) -> QuoteSplit {
         let bytes = Array(text.utf8)
         guard let (start, kind) = findQuoteText(text),

@@ -14,11 +14,13 @@ public enum AITask: Sendable, Hashable {
     case moreIdeas
     /// "Compose From: Automatically select best account".
     case chooseSender
+    /// Rewrite a draft the user already has ("Polish", "Shorter", a free-form change).
+    case refine
 
     /// Short tasks (summary, suggestions, account choice) use the small model.
     public var isShort: Bool {
         switch self {
-        case .draft, .quickReply: false
+        case .draft, .quickReply, .refine: false
         case .summarize, .suggestReplies, .moreIdeas, .chooseSender: true
         }
     }
@@ -26,7 +28,7 @@ public enum AITask: Sendable, Hashable {
     /// The usual output token limit of the task.
     public var defaultMaxTokens: Int {
         switch self {
-        case .draft: 1024
+        case .draft, .refine: 1024
         case .quickReply: 512
         case .summarize, .suggestReplies, .moreIdeas: 400
         case .chooseSender: 100
