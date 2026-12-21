@@ -33,8 +33,9 @@ extension GmailClient {
         try await fetch(ThreadList.self, .gmail("users.threads.list", "GET", "/threads", cost: GmailCost.threadsList, query: params.queryItems))
     }
 
-    public func getThread(id: String, format: MessageFormat = .full) async throws -> GmailThread {
-        try await fetch(GmailThread.self, Self.getThreadCall(id: id, format: format))
+    /// `headers`: with `.metadata`, only these headers come back (all of them when empty).
+    public func getThread(id: String, format: MessageFormat = .full, headers: [String] = []) async throws -> GmailThread {
+        try await fetch(GmailThread.self, Self.getThreadCall(id: id, format: format, headers: headers))
     }
 
     public func modifyThread(id: String, _ change: ModifyLabels) async throws -> GmailThread {
@@ -119,7 +120,7 @@ extension GmailClient {
     public func getDraft(id: String, format: MessageFormat = .full) async throws -> GmailDraft {
         let call = Call.gmail(
             "users.drafts.get", "GET", "/drafts/\(Self.segment(id))",
-            cost: GmailCost.draftsGet, query: [URLQueryItem(name: "format", value: format.rawValue)]
+            cost: GmailCost.draftsGet(format: format), query: [URLQueryItem(name: "format", value: format.rawValue)]
         )
         return try await fetch(GmailDraft.self, call)
     }
@@ -244,14 +245,21 @@ extension GmailClient {
     static func getMessageCall(id: String, format: MessageFormat) -> Call {
         .gmail(
             "users.messages.get", "GET", "/messages/\(segment(id))",
-            cost: GmailCost.messagesGet, query: [URLQueryItem(name: "format", value: format.rawValue)]
+            cost: GmailCost.messagesGet(format: format), query: [URLQueryItem(name: "format", value: format.rawValue)]
         )
     }
 
-    static func getThreadCall(id: String, format: MessageFormat) -> Call {
+    /// `format`, and for `metadata` the headers wanted (nothing else comes back, so the answers stay small).
+    static func formatQuery(_ format: MessageFormat, headers: [String]) -> [URLQueryItem] {
+        var query = [URLQueryItem(name: "format", value: format.rawValue)]
+        if format == .metadata { query += headers.map { URLQueryItem(name: "metadataHeaders", value: $0) } }
+        return query
+    }
+
+    static func getThreadCall(id: String, format: MessageFormat, headers: [String] = []) -> Call {
         .gmail(
             "users.threads.get", "GET", "/threads/\(segment(id))",
-            cost: GmailCost.threadsGet, query: [URLQueryItem(name: "format", value: format.rawValue)]
+            cost: GmailCost.threadsGet(format: format), query: Self.formatQuery(format, headers: headers)
         )
     }
 

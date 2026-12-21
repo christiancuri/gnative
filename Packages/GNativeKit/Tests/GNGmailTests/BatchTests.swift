@@ -97,7 +97,7 @@ struct BatchTests {
         #expect(test.clock.sleeps == [1])
         #expect(test.server.requests[1].bodyText.contains("/messages/b?format=full"))
         #expect(test.server.requests[1].bodyText.contains("/messages/d?format=full"))
-        #expect(await test.client.unitsCharged == 6 * GmailCost.messagesGet)
+        #expect(await test.client.unitsCharged == 6 * GmailCost.messagesGet(format: .full))
     }
 
     @Test func partFailureSurvivesWhenRetriesRunOut() async throws {
@@ -144,7 +144,7 @@ struct BatchTests {
         let results = try await test.client.batchGetMessages(ids: (0..<120).map { "id\($0)" })
         #expect(results.count == 120)
         #expect(test.server.requests.map { contentIDs($0).count } == [50, 50, 20])
-        #expect(await test.client.unitsCharged == 120 * GmailCost.messagesGet)
+        #expect(await test.client.unitsCharged == 120 * GmailCost.messagesGet(format: .full))
     }
 
     @Test func missingPartBecomesBatchError() async throws {

@@ -1,3 +1,5 @@
+import AppKit
+import QuartzCore
 import SwiftUI
 
 public enum AccountSpoolKind: Hashable, Sendable {
@@ -189,20 +191,74 @@ struct CounterPill: View {
     }
 }
 
+/// The spinning arc of an account that is syncing. The rotation is a Core Animation animation: it runs in the render server, so it
+/// costs the app no layout or SwiftUI update per frame (a SwiftUI `repeatForever` animation re-laid out the whole window at display rate
+/// for as long as an account was syncing).
 struct SyncArc: View {
     let color: Color
-    @State private var spinning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Circle()
-            .trim(from: 0, to: 0.28)
-            .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            .rotationEffect(.degrees(spinning ? 360 : 0))
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { spinning = true }
-            }
+        SyncArcLayer(color: NSColor(color), spins: !reduceMotion)
+    }
+}
+
+private struct SyncArcLayer: NSViewRepresentable {
+    let color: NSColor
+    let spins: Bool
+
+    func makeNSView(context: Context) -> ArcView { ArcView() }
+
+    func updateNSView(_ view: ArcView, context: Context) {
+        view.color = color
+        view.spins = spins
+    }
+
+    final class ArcView: NSView {
+        private let arc = CAShapeLayer()
+        var color: NSColor = .labelColor { didSet { arc.strokeColor = color.cgColor } }
+        var spins = true { didSet { applyAnimation() } }
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            arc.fillColor = nil
+            arc.lineWidth = 2.5
+            arc.lineCap = .round
+            arc.strokeStart = 0
+            arc.strokeEnd = 0.28
+            layer?.addSublayer(arc)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func layout() {
+            super.layout()
+            let inset = arc.lineWidth / 2
+            let rect = bounds.insetBy(dx: inset, dy: inset)
+            arc.bounds = bounds
+            arc.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            arc.path = CGPath(ellipseIn: rect, transform: nil)
+            applyAnimation()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            applyAnimation()
+        }
+
+        private func applyAnimation() {
+            arc.removeAnimation(forKey: "spin")
+            guard spins, window != nil else { return }
+            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+            spin.fromValue = 0
+            spin.toValue = -2 * Double.pi
+            spin.duration = 1.1
+            spin.repeatCount = .infinity
+            spin.isRemovedOnCompletion = false
+            arc.add(spin, forKey: "spin")
+        }
     }
 }
 

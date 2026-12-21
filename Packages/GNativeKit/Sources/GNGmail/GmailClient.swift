@@ -43,6 +43,9 @@ public final class GmailClient: Sendable {
 
     let tokens: any AccessTokenProvider
     let session: URLSession
+    /// A request that has not answered in this long fails as a timeout (and is retried like one), so a stalled connection can never
+    /// hold a sync cycle or a page load open.
+    let requestTimeout: TimeInterval
     let governor: QuotaGovernor
     let retry: RetryPolicy
     let clock: GmailClock
@@ -51,7 +54,8 @@ public final class GmailClient: Sendable {
 
     public init(
         tokens: any AccessTokenProvider,
-        session: URLSession = .shared,
+        session: URLSession = GmailClient.makeSession(),
+        requestTimeout: TimeInterval = 45,
         governor: QuotaGovernor = QuotaGovernor(),
         retry: RetryPolicy = .standard,
         clock: GmailClock = .system,
@@ -60,6 +64,7 @@ public final class GmailClient: Sendable {
     ) {
         self.tokens = tokens
         self.session = session
+        self.requestTimeout = requestTimeout
         self.governor = governor
         self.retry = retry
         self.clock = clock
@@ -129,9 +134,40 @@ public final class GmailClient: Sendable {
         return request
     }
 
+    /// The production session: no disk cache (API answers are never reused, and the cache database writes showed up in profiles) and
+    /// a connection timeout shorter than the default minute.
+    public static func makeSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 30
+        configuration.waitsForConnectivity = false
+        return URLSession(configuration: configuration)
+    }
+
+    /// `session.data` raced against `requestTimeout`: the loser is cancelled.
+    private func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let session = self.session
+        let limit = requestTimeout
+        return try await withThrowingTaskGroup(of: (Data, URLResponse)?.self) { group in
+            group.addTask { try await session.data(for: request) }
+            group.addTask {
+                // Real time on purpose: the client's clock is a test seam for retry and quota waits, not for the network.
+                try await Task.sleep(for: .seconds(limit))
+                return nil
+            }
+            defer { group.cancelAll() }
+            while let first = try await group.next() {
+                if let result = first { return result }
+                throw URLError(.timedOut)
+            }
+            throw URLError(.timedOut)
+        }
+    }
+
     func transport(_ request: URLRequest, operation: String) async throws -> (Data, HTTPURLResponse) {
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 throw GmailError.transport(operation: operation, kind: .other, message: "not an HTTP response")
             }

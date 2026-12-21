@@ -76,6 +76,19 @@ struct BlobTests {
         #expect(try await store.blobBytes() == 0)
     }
 
+    @Test func storingABodyNeverScansTheBlobFolder() async throws {
+        let fixture = try await Fixture()
+        let store = fixture.store
+        try await fixture.put("m1", day: 1)
+        let orphan = store.blobDirectory.appending(path: "999998")
+        try Data("junk".utf8).write(to: orphan)
+        try await store.storeBody(accountID: fixture.accountA.id, messageID: "m1", format: .full, data: Data("x".utf8))
+        // The scan for leftovers is the full purge's job (eviction, account removal), not every write's.
+        #expect(FileManager.default.fileExists(atPath: orphan.path(percentEncoded: false)))
+        try await store.purgeBlobTrash()
+        #expect(!FileManager.default.fileExists(atPath: orphan.path(percentEncoded: false)))
+    }
+
     @Test func aMissingFileHealsTheRowAndOrphanFilesArePurged() async throws {
         let fixture = try await Fixture()
         let store = fixture.store

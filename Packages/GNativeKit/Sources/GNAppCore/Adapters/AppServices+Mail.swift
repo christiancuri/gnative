@@ -12,6 +12,11 @@ extension AppServices {
         return try? MessageReader.parseFull(json: [UInt8](data))
     }
 
+    /// Downloads the bodies of a conversation that the lists showed by headers and snippet only. A failure (offline) leaves the snippets.
+    public func ensureFullThread(account: AccountID, threadID: String) async {
+        try? await sync(for: account)?.loadFullThread(id: threadID)
+    }
+
     /// An attachment's bytes: the cached copy, or `attachments.get` (then cached).
     public func attachmentData(account: AccountID, messageID: String, partID: String, attachmentID: String) async throws -> Data {
         if let cached = try? await store.attachmentData(accountID: account, messageID: messageID, partID: partID) { return cached }

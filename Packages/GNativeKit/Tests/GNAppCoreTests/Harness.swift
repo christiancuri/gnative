@@ -95,7 +95,7 @@ final class Harness: Sendable {
 
     init(
         emails: [String] = ["alice@example.test", "bob@example.test"], store existing: MailStore? = nil,
-        signIn override: (@Sendable (String?) async throws -> SignInResult)? = nil
+        signIn override: (@Sendable (String?) async throws -> SignInResult)? = nil, governorClock: GmailClock? = nil
     ) throws {
         store = try existing ?? MailStore.inMemory()
         let suite = "gnative-appcore-tests-\(UUID().uuidString)"
@@ -122,7 +122,8 @@ final class Harness: Sendable {
             makeClient: { account, _ in
                 // swiftlint:disable:next force_unwrapping
                 GmailClient(
-                    tokens: FakeTokens(), session: gmails[account.email]!.server.session(), governor: QuotaGovernor(unlimitedWith: .system),
+                    tokens: FakeTokens(), session: gmails[account.email]!.server.session(),
+                    governor: governorClock.map { QuotaGovernor(config: .production, clock: $0) } ?? QuotaGovernor(unlimitedWith: .system),
                     retry: .none
                 )
             }

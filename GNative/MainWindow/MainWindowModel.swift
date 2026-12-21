@@ -59,6 +59,7 @@ final class MainWindowModel {
     var readerHidden = false
     @ObservationIgnored private var scoped: VisibleAccountsDataSource?
     @ObservationIgnored private var exhaustedList: LoadMoreKey?
+    @ObservationIgnored private var loadMoreRetryAt = ContinuousClock.now
 
     enum ReaderPanel: Equatable { case move, labels }
 
@@ -256,11 +257,15 @@ final class MainWindowModel {
         guard let live, !isLoadingMore, !isSearching else { return }
         let current = query
         let key = LoadMoreKey(scope: current.scope, mailbox: current.mailbox)
-        guard exhaustedList != key else { return }
+        guard exhaustedList != key, ContinuousClock.now >= loadMoreRetryAt else { return }
         isLoadingMore = true
+        let before = selection.rows.count
         Task { [weak self] in
             let more = await live.loadMore(for: current)
             await self?.reloadRows()
+            // A load that brought nothing (offline, an error) waits a little before the list may ask again: the list asks whenever the
+            // user is at its end, so without this it would retry in a tight loop.
+            if let self, self.selection.rows.count == before { self.loadMoreRetryAt = .now + .seconds(3) }
             if !more, self?.query.scope == current.scope, self?.query.mailbox == current.mailbox { self?.exhaustedList = key }
             self?.isLoadingMore = false
         }

@@ -238,7 +238,8 @@ struct ThreadListColumn: View {
                 swipe: { model.swipe($0, delta: $1) },
                 loadMore: { model.loadMore() },
                 key: { model.handleKey($0) }
-            )
+            ),
+            isLoadingMore: model.isLoadingMore
         )
         .opacity(model.isLoading ? 0 : 1)
         .overlay { if model.isLoading { LoadingSkeleton() } }

@@ -62,9 +62,10 @@ extension AppServices {
         guard focusMute.allows(account), preferences.notificationsAllowed(for: account) else { return }
         for message in messages {
             let id = "\(account.rawValue)|\(message.messageID)"
-            let code = LoginCodeDetector.detect(subject: message.subject, text: message.snippet)?.code
+            let snippet = HTMLText.decodeSnippet(message.snippet)
+            let code = LoginCodeDetector.detect(subject: message.subject, text: snippet)?.code
             let title = message.senderName ?? message.senderEmail ?? "New message"
-            let body = message.snippet.isEmpty ? message.subject : "\(message.subject)\n\(message.snippet)"
+            let body = snippet.isEmpty ? message.subject : "\(message.subject)\n\(snippet)"
             let payload = NotificationPayload(accountID: account, mailbox: SystemLabel.inbox, threadID: message.threadID)
             delivered[id] = DeliveredNotification(accountID: account, threadID: message.threadID, messageID: message.messageID)
             await configuration.notificationCenter.post(MailNotification(id: id, title: title, body: body, payload: payload, hasCode: code != nil))

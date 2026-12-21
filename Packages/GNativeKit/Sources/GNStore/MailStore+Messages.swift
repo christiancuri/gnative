@@ -237,14 +237,14 @@ extension MailStore {
             }
             for thread in threads { try Self.refreshThread(db, pk: thread) }
         }
-        try await purgeBlobTrash()
+        try await purgeTrashedBlobs()
     }
 
     public func deleteThread(accountID: AccountID, threadID: String) async throws {
         try await writer.write { db in
             try db.execute(sql: "DELETE FROM threads WHERE account_id = ? AND id = ?", arguments: [accountID.rawValue, threadID])
         }
-        try await purgeBlobTrash()
+        try await purgeTrashedBlobs()
     }
 
     // MARK: Reading

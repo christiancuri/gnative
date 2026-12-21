@@ -47,6 +47,52 @@ import Testing
         #expect(await eventually { if case .synced = await services.aggregateStatus() { true } else { false } })
     }
 
+    @Test func aPageLoadThatFailsEndsTheSyncingState() async throws {
+        let harness = try Harness()
+        let account = try await harness.add("alice@example.test", inbox: 120)
+        let services = harness.services
+        _ = await eventually { (try? await harness.store.threads(in: .label(account.id, "INBOX"), limit: 500).threads.count) == 50 }
+        harness.gmail("alice@example.test").failNext("threads/a60", status: 500, count: 50)
+        let sync = try #require(await services.sync(for: account.id))
+        await #expect(throws: (any Error).self) { try await sync.loadMore(mailbox: "INBOX") }
+        #expect(await eventually {
+            switch await services.aggregateStatus() {
+            case .syncing: false
+            default: true
+            }
+        })
+    }
+
+    @Test func aListRowShowsTheSnippetDecoded() async throws {
+        let harness = try Harness()
+        harness.gmail("alice@example.test").addMessage(thread: "e1", id: "m-e1", body: "We&#39;re in &amp; out")
+        let account = try await harness.add("alice@example.test")
+        let source = await harness.services.makeDataSource()
+        #expect(await eventually { await source.threads(for: ThreadQuery(scope: .account(account.id), mailbox: .system(.inbox))).count == 1 })
+        let rows = await source.threads(for: ThreadQuery(scope: .account(account.id), mailbox: .system(.inbox)))
+        #expect(rows.first?.snippet == "We're in & out")
+    }
+
+    @Test func twoAccountsOfSixPagesEachLoadCompletelyAndTheFooterReturnsToSynced() async throws {
+        let harness = try Harness()
+        let alice = try await harness.add("alice@example.test", inbox: 300)
+        let bob = try await harness.add("bob@example.test", inbox: 300)
+        let services = harness.services
+        let source = await services.makeDataSource()
+        var calls = 0
+        while calls < 12 {
+            calls += 1
+            if !(await source.loadMore(for: inbox())) { break }
+        }
+        for account in [alice, bob] {
+            #expect(await eventually {
+                (try? await harness.store.threads(in: .label(account.id, "INBOX"), limit: 1_000).threads.count) == 300
+            })
+        }
+        #expect(await eventually { if case .synced = await services.aggregateStatus() { true } else { false } })
+        #expect(await source.threads(for: inbox()).count >= 300)
+    }
+
     // MARK: Updates
 
     @Test func aBurstOfPublishesLeavesAsFewUpdatesAsPossible() async throws {

@@ -157,6 +157,10 @@ public final class SearchService: Sendable {
     }
 
     /// Fetches (`threads.get`) and stores the threads the cache lacks; returns the ones that are in the store afterwards.
+    static let rowHeaders = [
+        "From", "To", "Cc", "Bcc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "List-Id", "Content-Type",
+    ]
+
     private func hydrate(_ hits: [SearchHit]) async throws -> [SearchHit] {
         var ready: [SearchHit] = []
         var missing: [SearchHit] = []
@@ -170,16 +174,13 @@ public final class SearchService: Sendable {
                 guard let client = clients[hit.accountID] else { continue }
                 group.addTask {
                     do {
-                        let thread = try await client.getThread(id: hit.threadID, format: .full)
+                        // Headers, snippet and labels are all a result row shows (40 quota units a thread, not 120); the bodies come when it is opened.
+                        let thread = try await client.getThread(id: hit.threadID, format: .metadata, headers: Self.rowHeaders)
                         let messages = GmailThreadMapper.messages(from: thread, accountID: hit.accountID)
                         guard !messages.isEmpty else { return nil }
                         try await store.upsertThread(
                             accountID: hit.accountID, threadID: hit.threadID, historyID: thread.historyId.flatMap { UInt64($0) }, messages: messages
                         )
-                        for raw in thread.messages ?? [] {
-                            let text = GmailThreadMapper.plainText(in: raw.payload)
-                            if !text.isEmpty { try await store.indexBodyText(accountID: hit.accountID, messageID: raw.id, text: text) }
-                        }
                         return hit
                     } catch {
                         return nil

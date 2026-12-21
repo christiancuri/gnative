@@ -50,6 +50,8 @@ struct ThreadListView: NSViewRepresentable {
     let searchTerm: String
     let tintFor: (AccountID) -> AccountTint
     let actions: ThreadListActions
+    /// A page is loading: when it ends the list looks again at whether the user is at its end.
+    var isLoadingMore = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -73,6 +75,10 @@ struct ThreadListView: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.scrollerStyle = .overlay
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            context.coordinator, selector: #selector(Coordinator.scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView
+        )
         context.coordinator.table = table
         return scroll
     }
@@ -93,8 +99,24 @@ struct ThreadListView: NSViewRepresentable {
         /// Applies the new list as a difference: rows that are new or gone are inserted or removed, rows whose content or selection
         /// changed are redrawn, and the rest are left alone. A full `reloadData` rebuilt every visible cell on each update, and with
         /// `now` in the signature it did so on every SwiftUI pass.
+        /// Asks for the next page when the last visible row is within `LoadMoreTrigger.threshold` of the end. Runs on every scroll and
+        /// after every update, so it does not depend on which cells were configured.
+        @objc func scrolled() { checkLoadMore() }
+
+        func checkLoadMore() {
+            guard let table, let parent, !items.isEmpty else { return }
+            let visible = table.rows(in: table.visibleRect)
+            let last = visible.length > 0 ? visible.location + visible.length - 1 : nil
+            if LoadMoreTrigger.shouldLoad(lastVisibleRow: last, rowCount: items.count) { parent.actions.loadMore() }
+        }
+
+        private func scheduleLoadMoreCheck() {
+            DispatchQueue.main.async { [weak self] in self?.checkLoadMore() }
+        }
+
         func update(with new: ThreadListView) {
             parent = new
+            defer { scheduleLoadMoreCheck() }
             let context = ListContext(minute: Int(new.now.timeIntervalSinceReferenceDate / 60), searchTerm: new.searchTerm)
             let fresh = ListEntry.entries(for: new.items, selected: new.selected)
             guard let table else { return }
@@ -136,7 +158,6 @@ struct ThreadListView: NSViewRepresentable {
             let identifier = NSUserInterfaceItemIdentifier("cell")
             let cell = (tableView.makeView(withIdentifier: identifier, owner: nil) as? HostingCell) ?? HostingCell()
             cell.identifier = identifier
-            if row >= items.count - 8 { DispatchQueue.main.async { parent.actions.loadMore() } }
             cell.host.rootView = AnyView(content(for: items[row], parent: parent))
             return cell
         }

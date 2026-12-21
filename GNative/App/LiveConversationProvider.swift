@@ -27,6 +27,8 @@ struct LiveConversationProvider: ConversationProviding {
 
     func conversation(for key: ThreadKey) async throws -> ConversationContent {
         let store = services.mailStore
+        // Pages download headers and snippets only; the bodies of a conversation come when it is opened.
+        await services.ensureFullThread(account: key.accountID, threadID: key.threadID)
         let stored = try await store.messages(accountID: key.accountID, threadID: key.threadID)
         guard !stored.isEmpty, let account = await services.account(key.accountID) else { throw Failure.notFound }
         let thread = try await store.thread(accountID: key.accountID, id: key.threadID)
@@ -51,7 +53,7 @@ struct LiveConversationProvider: ConversationProviding {
     private func build(_ message: Message, account: AccountID, me: String) async -> ConversationMessage {
         let content = await services.messageContent(account: account, messageID: message.id)
         let html = content?.html
-        let plain = content?.plainText ?? message.snippet
+        let plain = content?.plainText ?? HTMLText.decodeSnippet(message.snippet)
         let htmlSplit = html.map(QuoteDetector.splitHTML)
         let textSplit = (html == nil && content?.text != nil) ? QuoteDetector.splitText(plain) : nil
         let inline = await inlineResources(of: content, html: html, account: account, messageID: message.id)
@@ -62,7 +64,7 @@ struct LiveConversationProvider: ConversationProviding {
         return ConversationMessage(
             id: message.id, sender: sender, to: message.to.map { Self.participant($0, me: me) }, cc: message.cc.map { Self.participant($0, me: me) },
             date: message.dateHeader ?? message.internalDate, html: htmlSplit?.body,
-            plainText: textSplit?.body ?? plain, snippet: message.snippet, attachments: attachments, inline: inline,
+            plainText: textSplit?.body ?? plain, snippet: HTMLText.decodeSnippet(message.snippet), attachments: attachments, inline: inline,
             isStarred: message.labelIDs.contains(SystemLabel.starred), isUnread: message.isUnread, isDraft: message.labelIDs.contains(SystemLabel.draft),
             quotedHTML: htmlSplit?.quoted, quotedText: textSplit?.quoted, unsubscribe: unsubscribe, loginCode: code,
             avatarURL: message.from.flatMap { avatars?.avatar(for: $0.email)?.fileURL }

@@ -112,6 +112,8 @@ public struct AppServicesConfiguration: Sendable {
         configuration.notificationCenter = SystemNotificationCenter()
         configuration.badge = DockBadgeSink()
         configuration.syncConfig.watchTopic = watchTopic
+        // 25 metadata threads are 1,000 quota units: inside the burst, so the first rows appear at once.
+        configuration.syncConfig.firstPageSize = 25
         return configuration
     }
 }

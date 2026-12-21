@@ -16,7 +16,7 @@ extension MailStore {
                 arguments: [pk, format.rawValue, blob, data.count, Self.ms(fetchedAt)]
             )
         }
-        try await purgeBlobTrash()
+        try await purgeTrashedBlobs()
     }
 
     /// Caches the downloaded content of an attachment part.
@@ -36,7 +36,7 @@ extension MailStore {
             let blob = try self.putBlob(db, key: "att:\(accountID.rawValue):\(messageID):\(partID)", data: data)
             try db.execute(sql: "UPDATE attachments SET blob_id = ? WHERE message_pk = ? AND part_id = ?", arguments: [blob, pk, partID])
         }
-        try await purgeBlobTrash()
+        try await purgeTrashedBlobs()
     }
 
     private static func messagePK(_ db: Database, accountID: AccountID, messageID: String) throws -> Int64 {
@@ -135,6 +135,16 @@ extension MailStore {
         }
         try await purgeBlobTrash()
         return evicted
+    }
+
+    /// The cheap half of `purgeBlobTrash`, run after every ordinary write: unlinks the files of the blobs that write deleted. It reads
+    /// only the trash list. Listing the blob folder after every stored body made a 50-thread page load cost thousands of directory scans
+    /// inside write transactions.
+    public func purgeTrashedBlobs() async throws {
+        try await writer.write { db in
+            for id in try Int64.fetchAll(db, sql: "SELECT id FROM blob_trash") { try? FileManager.default.removeItem(at: self.blobURL(id)) }
+            try db.execute(sql: "DELETE FROM blob_trash")
+        }
     }
 
     /// Unlinks the files of deleted blobs (after the commit that deleted them), then clears the trash list.

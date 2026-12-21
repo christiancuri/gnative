@@ -304,6 +304,9 @@ public enum HTMLText {
         return namedEntity(String(body))
     }
 
+    /// Gmail's `snippet` field arrives HTML-escaped (`We&#39;re`): the text to show.
+    public static func decodeSnippet(_ snippet: String) -> String { decodeEntities(snippet) }
+
     /// Decodes HTML entities; unknown ones stay as they are.
     static func decodeEntities(_ text: String) -> String {
         guard text.contains("&") else { return text }

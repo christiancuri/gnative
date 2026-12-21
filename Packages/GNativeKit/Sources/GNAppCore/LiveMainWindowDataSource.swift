@@ -1,5 +1,6 @@
 import Foundation
 import GNCore
+import enum GNMime.HTMLText
 import GNSearch
 import GNStore
 import GNSync
@@ -253,7 +254,7 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
             key: key,
             senderName: person.map { $0.name ?? $0.email } ?? "",
             subject: thread.subject,
-            snippet: thread.snippet,
+            snippet: HTMLText.decodeSnippet(thread.snippet),
             date: thread.lastDate,
             messageCount: thread.messageCount,
             hasAttachment: thread.hasAttachments,

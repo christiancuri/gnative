@@ -155,6 +155,9 @@ public struct GmailProfile: Codable, Sendable, Equatable {
 
 public enum MessageFormat: String, Sendable {
     case minimal, full, raw, metadata
+
+    /// `full` and `raw` carry the bodies, and cost three times as much quota.
+    var isHeavy: Bool { self == .full || self == .raw }
 }
 
 /// Parameters shared by `messages.list` and `threads.list`.

@@ -4,6 +4,9 @@ import GNCore
 public struct SyncConfig: Sendable {
     /// Threads per page, for every mailbox (the initial sync and each "load more").
     public var pageSize = 50
+    /// Threads in the first page of a mailbox (the first sync, a resync); `nil` means `pageSize`. A smaller first page puts rows on screen
+    /// within the quota's burst; the next pages are the usual size and load as the list scrolls.
+    public var firstPageSize: Int?
     /// Polling interval. 60 s with or without push (the legacy value): push brings changes in seconds, polling is the net.
     public var pollInterval: TimeInterval = 60
     /// Wait between a user action and its upload: consecutive actions share a batch and Undo inside it never touches the network.
@@ -25,7 +28,7 @@ public struct SyncConfig: Sendable {
     /// Mailboxes the first sync downloads (the others load when first opened).
     public var initialMailboxes: [String] = [SystemLabel.inbox]
     /// Threads downloaded at the same time.
-    public var downloadConcurrency = 6
+    public var downloadConcurrency = 8
 
     public init() {}
 

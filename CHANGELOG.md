@@ -3,6 +3,13 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.1
+
+- **Scrolling loads more mail**: reaching the end of the list loads the next page right away, based on the scroll position.
+- **Faster pages, no more stuck "Syncing…"**: the list downloads only headers and snippets (bodies load when you open a conversation), Gmail quota costs match Google's current limits, and background sync never waits behind a page load. Requests now time out instead of hanging.
+- **Lower CPU**: the syncing ring on the account rail no longer redraws the whole window every frame.
+- **Snippets**: text like "We&#39;re" now shows as "We're".
+
 ## 0.3.0
 
 - **Smoother list**: the message list no longer reloads every row on each update; scrolling while mail syncs stays responsive and idle CPU use drops sharply.

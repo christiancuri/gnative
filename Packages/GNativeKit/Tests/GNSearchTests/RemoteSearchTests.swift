@@ -23,15 +23,18 @@ struct RemoteSearchTests {
         #expect(outcome.results.map(\.source) == [.remote, .remote, .local])
         #expect(outcome.remoteFailures.isEmpty)
 
-        // Only the thread the cache lacked was fetched; and it is in the store now, body text indexed.
+        // Only the thread the cache lacked was fetched; and it is in the store now.
         let paths = harness.serverA.requests.map(\.path)
         #expect(paths.filter { $0.hasSuffix("/threads/t-remote") }.count == 1)
         #expect(!paths.contains { $0.hasSuffix("/threads/t-local") || $0.hasSuffix("/threads/t-cached") })
         let stored = try #require(await harness.store.thread(accountID: harness.accountA.id, id: "t-remote"))
         #expect(stored.subject == "zeppelin proposal" && stored.hasAttachments)
         #expect(stored.participants.first?.email == "sender@example.test")
+        // Hydrated by headers only (40 quota units, not 120): the bodies are fetched and indexed when the thread is opened.
+        let fetch = try #require(harness.serverA.requests.first { $0.path.hasSuffix("/threads/t-remote") })
+        #expect(queryItems(fetch)["format"] == "metadata")
         let hits = try await harness.store.search(SearchQuery(terms: [SearchTerm("details")]))
-        #expect(hits.map(\.threadID) == ["t-remote"])
+        #expect(hits.isEmpty)
     }
 
     @Test func sameThreadFromBothSourcesAppearsOnce() async throws {

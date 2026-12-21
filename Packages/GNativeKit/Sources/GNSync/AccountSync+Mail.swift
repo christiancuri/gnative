@@ -58,7 +58,8 @@ extension AccountSync {
             token = next
         }
         let isBin = labelID == SystemLabel.trash || labelID == SystemLabel.spam
-        let params = ListParams(labelIds: [labelID], maxResults: config.pageSize, pageToken: token, includeSpamTrash: isBin)
+        let size = restart ? (config.firstPageSize ?? config.pageSize) : config.pageSize
+        let params = ListParams(labelIds: [labelID], maxResults: size, pageToken: token, includeSpamTrash: isBin)
         let list = try await client.listThreads(params)
         let ids = list.threads.map(\.id)
         var missing: [String] = []
@@ -102,29 +103,41 @@ extension AccountSync {
 
     // MARK: Downloading threads
 
-    /// `threads.get` (full) for each id, a few at a time, written to the store. A thread that vanished (404) is skipped.
-    /// Reports "done of total" as they land.
+    /// The headers a list row and the store need; `metadata` answers carry nothing else.
+    static let listHeaders = [
+        "From", "To", "Cc", "Bcc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "List-Id", "Content-Type",
+    ]
+
+    /// `threads.get` for each id, a few at a time, written to the store. A thread that vanished (404) is skipped.
+    /// Pages download as `metadata` (headers, snippet and labels: 40 quota units instead of 120) and in the bulk quota lane; a thread whose
+    /// bodies are already stored is refetched in full, so a change to it does not drop them. `forceFull` (a conversation being opened)
+    /// downloads the bodies in the interactive lane and reports no count. Reports "done of total" as threads land.
     @discardableResult
-    func download(threadIDs: [String]) async throws -> [String] {
+    func download(threadIDs: [String], forceFull: Bool = false) async throws -> [String] {
         guard !threadIDs.isEmpty else { return [] }
+        var formats: [String: MessageFormat] = [:]
+        for id in threadIDs { formats[id] = forceFull ? .full : (await hasStoredBodies(thread: id) ? .full : .metadata) }
+        let lane: QuotaLane = forceFull ? .interactive : .bulk
+        let reports = !forceFull
         var stored: [String] = []
         var done = 0
         var next = 0
         // An error or a cancellation leaves the count short: tell the UI the download is over so it never shows a stale "N of M".
-        defer { if done < threadIDs.count { emit(.progress(done: threadIDs.count, total: threadIDs.count)) } }
+        defer { if reports, done < threadIDs.count { emit(.progress(done: threadIDs.count, total: threadIDs.count)) } }
         let client = self.client
-        try await withThrowingTaskGroup(of: GmailThread?.self) { group in
+        try await withThrowingTaskGroup(of: (GmailThread, MessageFormat)?.self) { group in
             func launch() {
                 guard next < threadIDs.count else { return }
                 let id = threadIDs[next]
+                let format = formats[id] ?? .metadata
                 next += 1
-                group.addTask { try await Self.fetchThread(client, id: id) }
+                group.addTask { try await QuotaLane.$current.withValue(lane) { try await Self.fetchThread(client, id: id, format: format) } }
             }
             for _ in 0..<min(config.downloadConcurrency, threadIDs.count) { launch() }
             while let result = try await group.next() {
-                if let thread = result, try await store(thread: thread) { stored.append(thread.id) }
+                if let (thread, format) = result, try await store(thread: thread, full: format == .full) { stored.append(thread.id) }
                 done += 1
-                emit(.progress(done: done, total: threadIDs.count))
+                if reports { emit(.progress(done: done, total: threadIDs.count)) }
                 launch()
             }
         }
@@ -132,21 +145,45 @@ extension AccountSync {
         return stored
     }
 
-    private static func fetchThread(_ client: GmailClient, id: String) async throws -> GmailThread? {
+    private func hasStoredBodies(thread id: String) async -> Bool {
+        guard let messages = try? await store.messages(accountID: accountID, threadID: id) else { return false }
+        for message in messages {
+            let body = try? await store.body(accountID: accountID, messageID: message.id, format: .full)
+            if body != nil { return true }
+        }
+        return false
+    }
+
+    private static func fetchThread(_ client: GmailClient, id: String, format: MessageFormat) async throws -> (GmailThread, MessageFormat)? {
         do {
-            return try await client.getThread(id: id, format: .full)
+            return (try await client.getThread(id: id, format: format, headers: listHeaders), format)
         } catch let error as GmailError where error.status == 404 {
             return nil
         }
     }
 
-    /// Writes a thread: its messages, a copy of each message's JSON as the offline body, and the plain-text index.
-    private func store(thread: GmailThread) async throws -> Bool {
+    /// Makes sure the bodies of a conversation are stored (the reader needs them): a thread listed from a page has only its headers and
+    /// snippet. Runs in the interactive quota lane, so opening a conversation never waits behind a page download.
+    public func loadFullThread(id: String) async throws {
+        let messages = try await store.messages(accountID: accountID, threadID: id)
+        var complete = !messages.isEmpty
+        for message in messages where try await store.body(accountID: accountID, messageID: message.id, format: .full) == nil {
+            complete = false
+            break
+        }
+        guard !complete else { return }
+        _ = try await download(threadIDs: [id], forceFull: true)
+        emit(.threadsChanged([id]))
+    }
+
+    /// Writes a thread: its messages and, for a `full` answer, a copy of each message's JSON as the offline body and the plain-text index.
+    private func store(thread: GmailThread, full: Bool) async throws -> Bool {
         let messages = GmailThreadMapper.messages(from: thread, accountID: accountID)
         guard !messages.isEmpty else { return false }
         try await store.upsertThread(
             accountID: accountID, threadID: thread.id, historyID: thread.historyId.flatMap(UInt64.init), messages: messages, replacing: true
         )
+        guard full else { return true }
         for raw in thread.messages ?? [] {
             if let json = try? JSONEncoder().encode(raw) {
                 try await store.storeBody(accountID: accountID, messageID: raw.id, format: .full, data: json, fetchedAt: clock.now())

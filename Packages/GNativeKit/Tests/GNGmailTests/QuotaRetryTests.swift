@@ -7,12 +7,50 @@ struct QuotaTests {
     @Test func burstPassesImmediatelyThenPaysInTime() async throws {
         let fake = FakeClock()
         let governor = QuotaGovernor(config: .production, clock: fake.clock)
-        try await governor.acquire(1_000)
+        try await governor.acquire(1_500)
         #expect(fake.sleeps.isEmpty)
-        try await governor.acquire(480)
-        // 480 units at 4,800/min = 6 seconds.
+        try await governor.acquire(540)
+        // 540 units at 5,400/min = 6 seconds.
         #expect(abs((fake.sleeps.first ?? 0) - 6) < 0.001)
-        #expect(await governor.unitsCharged == 1_480)
+        #expect(await governor.unitsCharged == 2_040)
+    }
+
+    @Test func aFirstPageOfTwentyFiveMetadataThreadsPassesWithoutWaiting() async throws {
+        let fake = FakeClock()
+        let governor = QuotaGovernor(config: .production, clock: fake.clock)
+        try await governor.acquire(GmailCost.threadsList)
+        for _ in 0..<25 { try await governor.acquire(GmailCost.threadsGet(format: .metadata)) }
+        #expect(fake.sleeps.isEmpty)
+        #expect(await governor.unitsCharged == 1_010)
+    }
+
+    @Test func aFullPageOfFiftyMetadataThreadsCostsTwoThousandUnitsAndWaitsOnlyForWhatPassesTheBurst() async throws {
+        let fake = FakeClock()
+        let governor = QuotaGovernor(config: .production, clock: fake.clock)
+        try await governor.acquire(GmailCost.threadsList)
+        for _ in 0..<50 { try await QuotaLane.$current.withValue(.bulk) { try await governor.acquire(GmailCost.threadsGet(format: .metadata)) } }
+        #expect(await governor.unitsCharged == 2_010)
+        // Bulk work keeps 20% of the burst free for the cycle's small calls, so it waits for a bit more than (2,010 - 1,500) units at 90 a second.
+        #expect(fake.time <= 10)
+        #expect((fake.sleeps.max() ?? 0) < 1)
+    }
+
+    @Test func fullFormatCostsThreeTimesTheMetadataFormat() {
+        #expect(GmailCost.threadsGet(format: .full) == 120 && GmailCost.threadsGet(format: .metadata) == 40)
+        #expect(GmailCost.messagesGet(format: .raw) == 60 && GmailCost.messagesGet(format: .minimal) == 20)
+        #expect(GmailCost.draftsGet(format: .full) == 60 && GmailCost.draftsGet(format: .metadata) == 20)
+    }
+
+    @Test func aSaturatedBulkLaneNeverQueuesTheSmallCallsOfACycle() async throws {
+        let fake = FakeClock()
+        let governor = QuotaGovernor(config: .production, clock: fake.clock)
+        // 600 thread downloads (6,000 units, far beyond the burst) as bulk work.
+        for _ in 0..<600 { try await QuotaLane.$current.withValue(.bulk) { try await governor.acquire(GmailCost.threadsGet) } }
+        let before = fake.sleeps.count
+        try await governor.acquire(GmailCost.historyList)
+        try await governor.acquire(GmailCost.labelsList)
+        #expect(fake.sleeps.count == before)
+        #expect(fake.time > 0)
     }
 
     @Test func neverExceedsRatePlusBurstInAWindow() async throws {
@@ -25,7 +63,9 @@ struct QuotaTests {
         }
         #expect(passed <= QuotaConfig.production.maxUnitsPerWindow)
         #expect(passed > QuotaConfig.production.unitsPerMinute)
-        #expect(QuotaConfig.production.maxUnitsPerWindow < QuotaConfig.userLimitPerMinute)
+        // 90% of Google's per-user minute, with a burst of at most 1,500 (Google averages over the minute).
+        #expect(QuotaConfig.production.unitsPerMinute * 10 <= QuotaConfig.userLimitPerMinute * 9)
+        #expect(QuotaConfig.production.burstUnits <= 1_500)
     }
 
     @Test func idleTimeRefillsTheBurst() async throws {
@@ -53,7 +93,7 @@ struct QuotaTests {
         _ = try await client.getMessage(id: "m")
         _ = try await client.getThread(id: "t")
         _ = try await client.trashMessage(id: "m")
-        #expect(await governor.unitsCharged == GmailCost.messagesGet + GmailCost.threadsGet + GmailCost.messagesTrash)
+        #expect(await governor.unitsCharged == GmailCost.messagesGet(format: .full) + GmailCost.threadsGet(format: .full) + GmailCost.messagesTrash)
     }
 }
 
