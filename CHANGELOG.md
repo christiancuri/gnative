@@ -3,6 +3,13 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.2
+
+- **Sync no longer loops**: an idle account waits between checks again, so CPU stays low and the footer returns to "Synced".
+- **Every mailbox loads**: Starred, Sent, Drafts, Spam, Trash, All Mail and labels fetch their first page when opened and keep loading as you scroll.
+- **Background download**: unopened mail (unread first) downloads in the background using spare quota, so it shows attachments, appears in local search and works offline. Turn it off in Settings › Advanced.
+- **Instant new mail**: Gmail push is on again and new messages are downloaded in full before the notification appears; the app also resyncs after wake and network changes.
+
 ## 0.3.1
 
 - **Scrolling loads more mail**: reaching the end of the list loads the next page right away, based on the scroll position.
