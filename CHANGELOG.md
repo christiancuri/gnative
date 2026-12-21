@@ -3,6 +3,16 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.3
+
+- **Write with AI, inline**: "Draft with AI" opens a prompt bar in the composer with live progress, a Stop button and streaming text. Afterwards, refine it with "Describe your change", Polish, Shorter, Longer, More formal, More casual or Fix grammar, with undo and redo.
+- **Set up AI works**: without a provider, Draft with AI explains what's needed and opens Settings › AI.
+- **Discard drafts**: a trash button in the composer (⇧⌘D) deletes the draft, with Undo.
+- **Cleaner reply drafts**: a draft shows in the conversation as a compact "Draft" row, and empty drafts are no longer saved.
+- **Opening from a notification marks it read**, following your Mark as Read setting.
+- **Check for Updates in Settings › Advanced**, with the last check time.
+- **Codex speed and effort**: choose Fast mode and reasoning effort for Codex, and effort for Claude.
+
 ## 0.3.2
 
 - **Sync no longer loops**: an idle account waits between checks again, so CPU stays low and the footer returns to "Synced".
