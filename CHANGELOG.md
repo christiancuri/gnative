@@ -3,6 +3,11 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.4
+
+- **Readable emails in Dark Mode**: text that would be too dark on its background is lightened automatically, designed emails show on a light card at full brightness (no more washed-out look), and you can choose Automatic, Always light or Match app theme in Settings › Reading & Privacy, or flip a single message from its ⋯ menu.
+- **Copying a one-time code marks the email read**, from the notification, the reader, the menu bar or the code HUD.
+
 ## 0.3.3
 
 - **Write with AI, inline**: "Draft with AI" opens a prompt bar in the composer with live progress, a Stop button and streaming text. Afterwards, refine it with "Describe your change", Polish, Shorter, Longer, More formal, More casual or Fix grammar, with undo and redo.
