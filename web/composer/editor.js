@@ -1,10 +1,10 @@
 /*
- * Editor do compositor (autoria própria): um `contenteditable` com comandos de formatação, substituições
- * de Markdown e de listas inteligentes, e a ponte com o app. Roda num WKContentWorld isolado, injetado
- * pelo app; expõe `window.gnComposer`. Depende de `serializer.js` (carregado antes).
+ * Composer editor (original work): a `contenteditable` with formatting commands, Markdown
+ * substitutions and smart lists, and the bridge to the app. Runs in an isolated WKContentWorld, injected
+ * by the app; exposes `window.gnComposer`. Depends on `serializer.js` (loaded before).
  *
- * Substituições: cada uma é um único `insertHTML`, então um ⌘Z a desfaz inteira e devolve o texto
- * Markdown como foi digitado.
+ * Substitutions: each one is a single `insertHTML`, so one ⌘Z undoes it whole and gives back the Markdown
+ * text as it was typed.
  */
 (() => {
   'use strict';
@@ -15,22 +15,22 @@
   const editor = document.getElementById('editor');
   const NBSP = ' ';
   const BLOCK_TAGS = new Set(['DIV', 'P', 'LI', 'BLOCKQUOTE', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
-  // Escala do `execCommand('fontSize')`; o Gmail só oferece Small, Normal, Large e Huge (small, medium, large, x-large).
+  // Scale of `execCommand('fontSize')`; Gmail only offers Small, Normal, Large and Huge (small, medium, large, x-large).
   const SIZE_STEPS = [2, 3, 4, 5];
 
   const post = (message) => {
     try {
       window.webkit.messageHandlers[HANDLER].postMessage(JSON.stringify(message));
     } catch (_error) {
-      /* sem ponte (por exemplo, num teste fora do app): ignora */
+      /* no bridge (for example, in a test outside the app): ignore */
     }
   };
 
   const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  // ---------------------------------------------------------------- regras de substituição (puras)
+  // ---------------------------------------------------------------- substitution rules (pure)
 
-  // Cada regra casa o fim do texto antes do cursor, logo depois de o último caractere ser digitado.
+  // Each rule matches the end of the text before the cursor, right after the last character is typed.
   const INLINE_RULES = [
     { trigger: '*', pattern: /\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, tag: 'b' },
     { trigger: '*', pattern: /(?<![*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/, tag: 'i' },
@@ -39,7 +39,7 @@
     { trigger: '`', pattern: /`([^`]+)`$/, tag: 'code' },
   ];
 
-  /** A regra inline que casa com `before` (texto até o cursor) depois de digitar `typed`, ou `null`. */
+  /** The inline rule that matches `before` (text up to the cursor) after `typed` was typed, or `null`. */
   const matchInline = (before, typed) => {
     for (const rule of INLINE_RULES) {
       if (rule.trigger !== typed) continue;
@@ -49,7 +49,7 @@
     return null;
   };
 
-  /** A regra de bloco que casa com `before` (texto do começo do bloco até o cursor), ou `null`. */
+  /** The block rule that matches `before` (text from the start of the block to the cursor), or `null`. */
   const matchBlock = (before) => {
     if (/^[-*•][  ]$/.test(before)) return { kind: 'ul' };
     const ordered = /^(\d{1,3})[.)][  ]$/.exec(before);
@@ -58,7 +58,7 @@
     return null;
   };
 
-  // ---------------------------------------------------------------- seleção e árvore
+  // ---------------------------------------------------------------- selection and tree
 
   const selection = () => window.getSelection();
 
@@ -79,7 +79,7 @@
     return editor;
   };
 
-  /** O texto do começo do bloco até o ponto (`node`, `offset`). */
+  /** The text from the start of the block to the point (`node`, `offset`). */
   const textFromBlockStart = (block, node, offset) => {
     const range = document.createRange();
     range.setStart(block, 0);
@@ -101,7 +101,7 @@
     return document.execCommand('insertHTML', false, html);
   };
 
-  // ---------------------------------------------------------------- substituições
+  // ---------------------------------------------------------------- substitutions
 
   let substituting = false;
 
@@ -116,7 +116,7 @@
     substituting = true;
     try {
       replaceRange(range, html);
-      // Quem continua digitando depois do fecho não escreve dentro do trecho formatado.
+      // Whoever keeps typing after the closing marker does not write inside the formatted run.
       leaveInlineFormat(match.tag);
     } finally {
       substituting = false;
@@ -130,7 +130,7 @@
     if (command && document.queryCommandState(command)) {
       document.execCommand(command, false);
     } else if (tag === 'code') {
-      // Sem comando para o monoespaçado: coloca o cursor logo depois do trecho.
+      // No command for monospace: put the cursor right after the run.
       const current = selection();
       const span = current.anchorNode && closest(current.anchorNode, 'span[style*="monospace"]');
       if (span && span.parentNode) {
@@ -149,11 +149,11 @@
     return '<ul><li><br></li></ul>';
   };
 
-  /** Troca o marcador digitado (e a linha, que só tinha ele) por uma lista ou citação vazia. */
+  /** Replaces the typed marker (and the line, which only had it) with an empty list or quote. */
   const applyBlock = (block, node, offset, match) => {
     const range = document.createRange();
     if (block === editor) {
-      // Primeira linha, solta no editor: o "bloco" é o texto do nó até o cursor.
+      // First line, loose in the editor: the "block" is the node's text up to the cursor.
       range.setStart(node, 0);
       range.setEnd(node, offset);
     } else {
@@ -167,14 +167,14 @@
     }
   };
 
-  /** Chamado a cada `input` de digitação. Devolve se aplicou alguma substituição. */
+  /** Called on every typing `input`. Returns whether a substitution was applied. */
   const trySubstitute = (event) => {
     if (substituting || event.inputType !== 'insertText' || !event.data || event.data.length !== 1) return false;
     const current = selection();
     if (!current.rangeCount || !current.isCollapsed) return false;
     const { anchorNode: node, anchorOffset: offset } = current;
     if (!inEditor(node) || node.nodeType !== Node.TEXT_NODE) return false;
-    // Dentro de um trecho de código não se substitui nada.
+    // Nothing is substituted inside a code run.
     if (closest(node, 'span[style*="monospace"]')) return false;
 
     const typed = event.data;
@@ -182,7 +182,7 @@
     if ((typed === ' ' || typed === NBSP) && !closest(node, 'li')) {
       const before = textFromBlockStart(block, node, offset);
       const match = matchBlock(before);
-      // Só no fim da linha: o resto do texto da linha ficaria para trás.
+      // Only at the end of the line: the rest of the line's text would be left behind.
       if (match && textAfter(block, node, offset) === '') {
         applyBlock(block, node, offset, match);
         return true;
@@ -197,7 +197,7 @@
     return false;
   };
 
-  // ---------------------------------------------------------------- estado e comandos
+  // ---------------------------------------------------------------- state and commands
 
   const state = () => {
     const current = selection();
@@ -223,21 +223,21 @@
   const toggleQuote = () => {
     const current = selection();
     if (current.anchorNode && closest(current.anchorNode, 'blockquote')) {
-      // Sair da citação é recuar: o WebKit desembrulha o blockquote e mantém o conteúdo.
+      // Leaving the quote is outdenting: WebKit unwraps the blockquote and keeps the content.
       document.execCommand('outdent', false);
     } else {
       document.execCommand('formatBlock', false, 'blockquote');
     }
   };
 
-  /** Format ▸ Quote Level ▸ Increase: cita o bloco; dentro de uma citação, aninha mais um nível. */
+  /** Format ▸ Quote Level ▸ Increase: quotes the block; inside a quote, nests one more level. */
   const increaseQuote = () => {
     const current = selection();
     if (current.anchorNode && closest(current.anchorNode, 'blockquote')) document.execCommand('indent', false);
     else document.execCommand('formatBlock', false, 'blockquote');
   };
 
-  /** Format ▸ Quote Level ▸ Decrease: sobe um nível; fora de citação não faz nada. */
+  /** Format ▸ Quote Level ▸ Decrease: goes up one level; outside a quote it does nothing. */
   const decreaseQuote = () => {
     const current = selection();
     if (current.anchorNode && closest(current.anchorNode, 'blockquote')) document.execCommand('outdent', false);
@@ -257,8 +257,8 @@
   };
 
   const changeSize = (direction) => {
-    // O tamanho atual vem do `<font size>` mais próximo; sem ele o texto está no tamanho normal (3).
-    // (`queryCommandValue('fontSize')` mede o CSS, e o corpo de 14 px cai em "2".)
+    // The current size comes from the nearest `<font size>`; without it the text is at normal size (3).
+    // (`queryCommandValue('fontSize')` measures the CSS, and the 14 px body falls on "2".)
     const current = selection();
     const font = current.anchorNode && closest(current.anchorNode, 'font[size]');
     const raw = font ? Number.parseInt(font.getAttribute('size'), 10) : 3;
@@ -281,14 +281,14 @@
     }
   };
 
-  // ----- Itens do menu Format que o Mimestream tem: lista com traço, bloco de código, estilo, linha de base
+  // ----- Format menu items that Mimestream has: dashed list, code block, style, baseline
 
   const toggleDashedList = () => {
     const anchor = selection().anchorNode;
     const dashed = (list) => !!list && list.style.listStyleType.replace(/['"]/g, '') === '- ';
     const existing = anchor && closest(anchor, 'ul');
     if (dashed(existing)) {
-      // Sair da lista com traço é desfazer a lista (o `insertUnorderedList` alterna).
+      // Leaving the dashed list is undoing the list (`insertUnorderedList` toggles).
       document.execCommand('insertUnorderedList', false);
       return;
     }
@@ -385,7 +385,7 @@
     smaller: () => changeSize(-1),
   };
 
-  /** Executa o comando `name` (do menu Format, da toolbar ou de um teste). Devolve o estado depois. */
+  /** Runs the command `name` (from the Format menu, the toolbar or a test). Returns the state afterwards. */
   const exec = (name, argument) => {
     editor.focus();
     const before = editor.innerHTML;
@@ -399,12 +399,12 @@
     return state();
   };
 
-  // ---------------------------------------------------------------- conteúdo
+  // ---------------------------------------------------------------- content
 
   let lastEmpty = null;
   let lastImageBytes = -1;
 
-  /** O peso das imagens `data:` do corpo (bytes decodificados), para a linha "Message Size:" e o limite. */
+  /** The weight of the body's `data:` images (decoded bytes), for the "Message Size:" line and the limit. */
   const imageBytes = () => {
     let total = 0;
     for (const image of editor.querySelectorAll('img[src^="data:image/"]')) {
@@ -435,7 +435,7 @@
   };
 
   const setContent = (html) => {
-    // O HTML passa pelo mesmo filtro da saída: um corpo restaurado de rascunho não executa nada.
+    // The HTML goes through the same filter as the output: a body restored from a draft runs nothing.
     editor.innerHTML = html ? window.gnSerializer.body(html).replace(/^<br>$/, '') : '';
     refresh();
   };
@@ -445,7 +445,7 @@
   editor.addEventListener('input', (event) => {
     trySubstitute(event);
     refresh();
-    // Todo `input` é uma edição do usuário (o `setContent` do app não dispara `input`): o app agenda o rascunho.
+    // Every `input` is a user edit (the app's `setContent` does not fire `input`): the app schedules the draft.
     post({ type: 'change' });
   });
 
@@ -453,11 +453,11 @@
     if (inEditor(selection().anchorNode)) post({ type: 'state', state: state() });
   });
 
-  // Colar: só HTML limpo (a mesma lista de permitidos) ou texto puro; nada remoto, nada de script.
+  // Paste: only clean HTML (the same allow list) or plain text; nothing remote, no script.
   editor.addEventListener('paste', (event) => {
     const data = event.clipboardData;
     if (!data) return;
-    // Imagem colada (captura de tela, cópia de uma imagem): entra como `data:` no corpo; o app pesa pelo `images`.
+    // Pasted image (screenshot, a copied image): goes into the body as `data:`; the app weighs it through `images`.
     const files = [...(data.files || [])].filter((file) => /^image\/(png|jpeg|gif|webp)$/.test(file.type));
     if (files.length) {
       event.preventDefault();
@@ -481,7 +481,7 @@
     }
   });
 
-  // O app decide o que arrastar para dentro; arrastos de fora não inserem HTML bruto.
+  // The app decides what to drag in; drags from outside do not insert raw HTML.
   editor.addEventListener('drop', (event) => {
     if (event.dataTransfer && event.dataTransfer.getData('text/html')) {
       event.preventDefault();
@@ -490,11 +490,11 @@
     }
   });
 
-  // ---------------------------------------------------------------- assinatura
+  // ---------------------------------------------------------------- signature
 
   const SIGNATURE_PREFIX = '<div><br></div><span class="gmail_signature_prefix">-- </span><br>';
 
-  /** Tira a assinatura atual do corpo, com a linha "--" e o espaço que a antecede. */
+  /** Removes the current signature from the body, with the "--" line and the space before it. */
   const removeSignature = () => {
     for (const block of [...editor.querySelectorAll('div.gmail_signature')]) {
       let before = block.previousSibling;
@@ -511,8 +511,8 @@
   };
 
   /**
-   * Troca a assinatura do corpo. `html` vazio só tira. A assinatura entra antes da citação (se `beforeQuote` e
-   * houver citação) ou no fim do corpo; com `dashes`, precedida da linha "-- ".
+   * Replaces the body's signature. An empty `html` only removes. The signature goes before the quote (if `beforeQuote` and
+   * there is a quote) or at the end of the body; with `dashes`, preceded by the "-- " line.
    */
   const setSignature = (html, dashes, beforeQuote) => {
     removeSignature();
@@ -524,7 +524,7 @@
       let anchor = null;
       if (quote && beforeQuote) {
         anchor = quote;
-        // A linha em branco que antecede a citação fica depois da assinatura.
+        // The blank line before the quote stays after the signature.
         if (quote.previousSibling && quote.previousSibling.nodeType === Node.ELEMENT_NODE && quote.previousSibling.tagName === 'BR') anchor = quote.previousSibling;
       }
       while (holder.firstChild) editor.insertBefore(holder.firstChild, anchor);
@@ -533,17 +533,17 @@
     post({ type: 'change' });
   };
 
-  // ---------------------------------------------------------------- rascunho com IA (P8-02)
+  // ---------------------------------------------------------------- AI draft (P8-02)
 
   /**
-   * O rascunho que a IA escreve entra num bloco próprio, **acima da assinatura e da citação** (depois do que o
-   * usuário já digitou). O texto chega em pedaços; ao terminar, o bloco vira uma `div` por linha, como o texto
-   * digitado. Só texto: nada do que a IA devolve vira marcação.
+   * The draft the AI writes goes into its own block, **above the signature and the quote** (after what the
+   * user already typed). The text arrives in pieces; when it ends, the block becomes one `div` per line, like typed
+   * text. Text only: nothing the AI returns becomes markup.
    */
   let aiBlock = null;
   let aiText = '';
 
-  /** O primeiro nó da assinatura ou da citação (com a linha "--" e o espaço que os antecedem), ou `null`. */
+  /** The first node of the signature or the quote (with the "--" line and the space before them), or `null`. */
   const draftAnchor = () => {
     const quote = editor.querySelector('div.gmail_quote');
     let quoteAnchor = quote;
@@ -576,7 +576,7 @@
     });
   };
 
-  // O último rascunho pronto (as linhas e o texto): "Ask for changes…" o reescreve no mesmo lugar.
+  // The last finished draft (the lines and the text): "Ask for changes…" rewrites it in the same place.
   let aiLastRows = [];
   let aiLastText = '';
   let aiReplace = false;
@@ -628,8 +628,8 @@
     post({ type: 'change' });
   };
 
-  // "Ask for changes…": devolve o texto do último rascunho (se ainda está no corpo) e marca que o próximo
-  // rascunho o substitui. Sem rascunho no corpo devolve '' e nada é substituído.
+  // "Ask for changes…": returns the text of the last draft (if it is still in the body) and marks that the next
+  // draft replaces it. With no draft in the body it returns '' and nothing is replaced.
   const aiDraftBeginRevision = () => {
     if (!liveRows().length) {
       aiReplace = false;
@@ -664,7 +664,7 @@
     plainText: () => window.gnSerializer.plainText(editor.innerHTML),
     html: () => editor.innerHTML,
     focus: () => editor.focus(),
-    /** Foco no começo do corpo, com o cursor antes de tudo (a resposta abre assim). */
+    /** Focus at the start of the body, with the cursor before everything (a reply opens like this). */
     focusStart: () => {
       editor.focus();
       const range = document.createRange();

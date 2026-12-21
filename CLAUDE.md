@@ -1,70 +1,67 @@
-# gnative — regras do projeto
+# gnative — project rules
 
-Cliente Gmail nativo para macOS 26+ em Apple Silicon, **em Swift** (Swift 6, SwiftUI + AppKit). Nome `gnative`, bundle id `dev.christiancuri.gnative`.
-- **Decisão de 2026-12-20:** reescrita 100% do app Rust para Swift, sem ponte nem convivência. O plano está em `docs/plans/swift-migration.md`.
-- **Direção de UI:** o handoff de design em `~/workspace/design/gnative/HANDOFF.md` (barra de contas, anel de conta, linha da conversa, Settings por conta).
-- O app Rust fica congelado em `legacy/` como referência de comportamento: só leitura, ninguém edita nem compila lá.
+A native Gmail client for macOS 26+ on Apple Silicon, written in **Swift** (Swift 6, SwiftUI + AppKit). Name `gnative`, bundle id `dev.christiancuri.gnative`.
+- The app was rewritten from Rust to Swift in December 2026. The Rust app is kept locally in `legacy/` (not in git) as a behavior reference only: read it, never edit or build it.
+- **UI direction:** the design handoff in `~/workspace/design/gnative/` (account rail, account ring, conversation line, per-account Settings).
+- Everything in the repository is in English: code, comments, logs, UI text and docs.
 
-## Papéis (inegociável)
-- **Orquestrador:** a sessão principal é o **Claude Opus 5.5** (`claude-opus-5-5`). Inicie com `claude --model claude-opus-5-5 --add-dir ../gnative-server`.
-- **O que o Opus faz:** planeja; escreve specs, ADRs e docs; distribui tarefas; revisa diffs; roda a verificação. **O Opus nunca escreve nem edita código.**
-- **Quem escreve código:** executores **Claude Sonnet 5.5** (`claude-sonnet-5-5`), os agentes `executor-*` de `.claude/agents/`. Isso cobre Swift, JS/CSS, o TypeScript do servidor, scripts, `project.yml`, `Package.swift`, `Makefile`, testes, CI e hooks.
-- **Com o Opus:** docs e configuração declarativa (`docs/**`, `*.md`, `.claude/agents/*.md`, `.claude/settings.json`).
-- **Custo:** no máximo 2–3 executores por vez. Levas maiores só com confirmação do usuário.
+## Roles (non-negotiable)
+- **Orchestrator:** the main session runs **Claude Opus 5.5** (`claude-opus-5-5`). Start it with `claude --model claude-opus-5-5 --add-dir ../gnative-server`.
+- **What the orchestrator does:** plans; writes specs and docs; hands out work; reviews diffs; runs verification. **The orchestrator never writes or edits code.**
+- **Who writes code:** **Claude Sonnet 5.5** executors (`claude-sonnet-5-5`), the `executor-*` agents in `.claude/agents/`. That covers Swift, JS/CSS, the server's TypeScript, scripts, `project.yml`, `Package.swift`, the `Makefile`, tests, CI and hooks.
+- **Orchestrator-owned:** docs and declarative config (`docs/**`, `*.md`, `.claude/agents/*.md`, `.claude/settings.json`).
+- **Cost:** at most 2–3 executors at a time. Larger batches only with the user's go-ahead.
 
-## Ciclo de trabalho
-1. O Opus escreve a spec em `docs/specs/<ID>.md` (modelo `_template.md`), com a lista de arquivos sob responsabilidade e critérios de aceite mensuráveis.
-2. Executores rodam em paralelo na mesma worktree, cada um só nos seus arquivos. Não use `isolation: worktree`, salvo em spike autorizado.
-3. O executor roda a verificação da spec e entrega o relatório no formato fixo.
-4. O Opus lê o diff, roda a verificação de novo e aceita ou devolve ao **mesmo** agente (`SendMessage`).
-5. O Opus atualiza a matriz de paridade (`docs/parity/swift-matrix.md`), o quadro do plano de migração e `docs/lessons.md`.
+## Work cycle
+1. The orchestrator writes the spec in `docs/specs/<ID>.md` (template `_template.md`), with the files each executor owns and measurable acceptance criteria.
+2. Executors run in parallel in the same worktree, each only in its own files. Don't use `isolation: worktree` unless a spike is approved.
+3. The executor runs the spec's verification and reports in the fixed format.
+4. The orchestrator reads the diff, reruns verification and accepts or sends it back to the **same** agent (`SendMessage`).
+5. The orchestrator updates `docs/HANDOFF.md` and `docs/lessons.md`.
 
-## Projeto (mesmo padrão do UltraShot, `~/workspace/personal/screenshot`)
-- **XcodeGen:** `project.yml` é a fonte única de identificadores, assinatura, entitlements e Info.plist. O `.xcodeproj` gerado fica fora do git (`make gen`).
-- **Lógica:** toda a lógica e os testes ficam em pacotes SwiftPM locais em `Packages/`. O alvo do app só tem a interface e a composição.
+## Working notes are local
+`docs/` holds the working notes (specs, plans, design decisions, handoff, lessons, screenshot evidence). They are **not versioned**: only `docs/images/` (the README images) is in git. When resuming a session, read `docs/HANDOFF.md` first.
+
+## Project (same pattern as UltraShot, `~/workspace/personal/screenshot`)
+- **XcodeGen:** `project.yml` is the single source of identifiers, signing, entitlements and Info.plist. The generated `.xcodeproj` is not in git (`make gen`).
+- **Logic:** all logic and tests live in the local SwiftPM package `Packages/GNativeKit`. The app target only holds the interface and composition.
 - **Makefile:** `make gen | build | run | test | lint | release VERSION=x.y.z | publish VERSION=x.y.z`.
-- **Assinatura:** Debug assinado com Apple Development. O Release sai por `scripts/release.sh`: archive com `-allowProvisioningUpdates`, export Developer ID (assinatura gerenciada pelo Xcode, sem certificado local), notarização, staple e DMG.
-- **Team id:** no `.team-id` (no gitignore) ou em `$TEAM_ID`. Nunca é impresso nem commitado.
-- **Notarização:** perfil `apple-notary` do notarytool, o mesmo dos outros apps.
-- **Atualização:** Sparkle 2 via GitHub Releases, com `appcast.xml` em `releases/latest/download`.
-  - A chave EdDSA fica no login keychain, conta `gnative` (`make sparkle-key`).
-  - Só a chave pública vai no `project.yml` (`SUPublicEDKey`).
-- **Distribuição:** sem App Sandbox (D-30) e com hardened runtime.
+- **Signing:** Debug is signed with Apple Development. Release goes through `scripts/release.sh`: archive with `-allowProvisioningUpdates`, Developer ID export (Xcode cloud-managed signing, no local certificate), notarization, staple and DMG.
+- **Team id:** in `.team-id` (gitignored) or `$TEAM_ID`. Never printed or committed.
+- **Notarization:** the `apple-notary` notarytool profile, shared with the other apps.
+- **Updates:** Sparkle 2 through GitHub Releases, with `appcast.xml` at `releases/latest/download`.
+  - The EdDSA key is in the login keychain, account `gnative` (`make sparkle-key`).
+  - Only the public key goes in `project.yml` (`SUPublicEDKey`).
+- **Distribution:** no App Sandbox, hardened runtime on.
 
-## Convenções Swift
-- **Linguagem e plataforma:** Swift 6 com `SWIFT_STRICT_CONCURRENCY: complete` e `ExistentialAny`. Só arm64, macOS mínimo 26.0.
-- **UI:** estado em `@Observable` isolado na `@MainActor`; AppKit só na main thread. SwiftUI por padrão; AppKit (`NSTableView`, `NSOutlineView`, toolbar, token field) quando a performance ou o comportamento pedir.
-- **Sync:** sincronização e rede em `actor`s, um por conta, que não tocam na UI.
-- **Seleção estável:** seleção, notificações e navegação sempre por id estável (`accountId` + caixa + thread). Um evento de uma conta nunca muda a seleção de outra.
-- **Logs e erros:** `os.Logger` para logs, sem `print` em código de produto. Erros tipados nos pacotes.
-- **Testes e estilo:** Swift Testing nos testes; `swiftlint lint --strict` sem violações.
-- **Dependências:** só o necessário, com versão exata no `project.yml` (GRDB, Sparkle).
+## Swift conventions
+- **Language and platform:** Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete` and `ExistentialAny`. arm64 only, macOS 26.0 minimum.
+- **UI:** state in `@Observable` types isolated to the `@MainActor`; AppKit only on the main thread. SwiftUI by default; AppKit (`NSTableView`, `NSOutlineView`, token field) when performance or behavior calls for it.
+- **Sync:** sync and networking in `actor`s, one per account, that never touch the UI.
+- **Stable selection:** selection, notifications and navigation always by stable id (`accountId` + mailbox + thread). An event from one account never changes another account's selection.
+- **Logs and errors:** `os.Logger` for logs, no `print` in product code. Typed errors in the packages.
+- **Tests and style:** Swift Testing; `swiftlint lint --strict` with no violations.
+- **Dependencies:** only what's needed, pinned to exact versions in `project.yml` (GRDB, Sparkle).
 
-## Contratos com o app antigo (não mudar)
-- **Keychain:** serviços `dev.christiancuri.gnative` (tokens) e `dev.christiancuri.gnative.ai` (chaves de IA).
-- **Dados:** `~/Library/Application Support/gnative/mail.sqlite`, a partir do esquema `user_version` 13.
-- **Preferências:** `gn.pref.*` no NSUserDefaults.
-- **Push:** o protocolo v1 do `../gnative-server`.
-- **Web:** a ponte JS `gn` e o scheme `x-gn://app` dos assets em `web/`.
-- Os detalhes estão em `docs/plans/swift-migration.md` §3.
+## Stable contracts (don't change)
+- **Keychain:** services `dev.christiancuri.gnative` (tokens) and `dev.christiancuri.gnative.ai` (AI keys).
+- **Data:** `~/Library/Application Support/gnative/mail.sqlite`.
+- **Preferences:** `gn.pref.*` in user defaults.
+- **Push:** protocol v1 of `../gnative-server`.
+- **Web:** the `gn` JS bridge and the `x-gn://app` scheme for the assets in `web/`.
 
-## Verificação mínima
-- App: `make lint && make test`, depois `make build` sem warnings.
-- Servidor: `pnpm lint && pnpm type-check && pnpm test` em `../gnative-server`.
-- UI: capturas com contas de teste, nos temas claro e escuro, comparadas com o handoff de design quando a spec pedir.
+## Minimum verification
+- App: `make lint && make test`, then `make build` with no warnings.
+- Server: `pnpm lint && pnpm type-check && pnpm test` in `../gnative-server`.
+- UI: screenshots with fictitious data in light and dark themes, compared with the design handoff when the spec asks.
 
 ## Commits
-- Só quando o usuário mandar, com `git commit -m "$(ccm)"`.
-- Nunca `--no-verify`. Nunca push, rebase ou troca de branch sem pedido.
+- Only when the user asks, with `git commit -m "$(ccm)"`. `ccm` rejects diffs over ~1 MB: split large changes into several commits.
+- Never `--no-verify`. Never push, rebase or switch branches without being asked.
 
-## Sala limpa e privacidade
-- **Mimestream:** só observação de caixa-preta. É proibido descompilar, interceptar TLS ou abrir/copiar recursos do pacote.
-- **Pasta de design:** shaders, scripts e imagens `generated*.png` são só do mock e não entram no repositório. Ícones do mock (Lucide) são trocados pelos do app.
-- **Dados pessoais:** nenhum dado pessoal real em capturas, logs, fixtures ou commits; só contas de teste. Ferramentas que escrevem no Gmail checam a allowlist `~/.config/gnative/test-accounts.toml`.
-- **Segredos:** client secret OAuth, tokens e chaves Sparkle ficam só no Keychain ou em arquivos 0600 fora do repositório. Nunca no chat, em logs ou no git.
-
-## Onde fica cada coisa
-- **Ao retomar uma sessão:** leia `docs/HANDOFF.md` primeiro.
-- Plano de migração: `docs/plans/swift-migration.md` · Specs: `docs/specs/` · ADRs: `docs/adr/` · Lições: `docs/lessons.md`.
-- Design: `~/workspace/design/gnative/` (handoff, `exports/` e `gnative-mail.pen` pelo MCP do Pencil).
-- Referência de comportamento: `legacy/` (Rust) e `docs/specs/P*` (specs do app Rust, só como histórico).
+## Clean room and privacy
+- **Mimestream:** black-box observation only. Decompiling, intercepting TLS, or opening or copying the bundle's resources is forbidden.
+- **Design folder:** shaders, scripts and `generated*.png` images belong to the mock and never go in the repository. Mock icons (Lucide) are replaced by the app's own.
+- **Personal data:** no real personal data in screenshots, logs, fixtures or commits; only test accounts and fictitious data. Tools that write to Gmail check the allowlist in `~/.config/gnative/test-accounts.toml`.
+- **Secrets:** the OAuth client (`~/.config/gnative/oauth-client.json`), tokens and Sparkle keys live only in the Keychain or in 0600 files outside the repository. Never in chat, logs or git.
+- **Public repository:** this repo is public. Before committing, make sure nothing from `legacy/`, `docs/` (except `docs/images/`) or the design folder is staged.

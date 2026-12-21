@@ -18,7 +18,7 @@ public enum ReconnectDecision: Sendable, Equatable {
     case reconnect(delay: TimeInterval, freshToken: Bool)
 }
 
-/// Backoff with jitter and the relay's close codes (protocol doc, "Reconexão").
+/// Backoff with jitter and the relay's close codes (protocol doc, reconnection section).
 public struct ReconnectPolicy: Sendable {
     public var base: TimeInterval
     public var maximum: TimeInterval

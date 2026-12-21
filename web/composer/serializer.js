@@ -1,10 +1,10 @@
 /*
- * Serializador do compositor para o HTML no formato do Gmail (autoria própria, a partir do formato que
- * o Gmail gera: <div dir="ltr">, gmail_quote, gmail_attr, gmail_signature, estilos inline).
+ * Composer serializer for Gmail-format HTML (original work, based on the format that
+ * Gmail generates: <div dir="ltr">, gmail_quote, gmail_attr, gmail_signature, inline styles).
  *
- * Não depende do editor: recebe HTML (do editor, da assinatura, da mensagem citada), parseia num
- * <template> (inerte: nada carrega, nada executa) e reescreve só o que está na lista de permitidos.
- * Roda no mundo isolado do app (WKContentWorld); expõe `window.gnSerializer`.
+ * It does not depend on the editor: it receives HTML (from the editor, the signature, the quoted message), parses it into a
+ * <template> (inert: nothing loads, nothing runs) and rewrites only what is on the allow list.
+ * Runs in the app's isolated world (WKContentWorld); exposes `window.gnSerializer`.
  */
 (() => {
   'use strict';
@@ -14,14 +14,14 @@
   const QUOTE_STYLE = 'margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex';
   const SIGNATURE_DIV = '<div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature">';
 
-  // Tags que somem com o conteúdo: nunca viram texto no corpo.
+  // Tags dropped together with their content: they never become text in the body.
   const DROP_WITH_CONTENT = new Set([
     'script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'form', 'input',
     'button', 'select', 'textarea', 'link', 'meta', 'base', 'svg', 'math', 'template', 'noscript',
     'title', 'head', 'audio', 'video', 'canvas',
   ]);
   const RENAMED = { strong: 'b', em: 'i', ins: 'u', s: 'strike', del: 'strike' };
-  // O que o editor produz (modo "body") e o que a mensagem citada pode trazer (modo "quote").
+  // What the editor produces ("body" mode) and what the quoted message may carry ("quote" mode).
   const BODY_TAGS = new Set(['b', 'strong', 'sub', 'sup', 'i', 'u', 'strike', 'a', 'ul', 'ol', 'li', 'blockquote', 'div', 'br', 'img', 'span']);
   const QUOTE_TAGS = new Set([
     ...BODY_TAGS, 'p', 'pre', 'code', 'hr', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th',
@@ -29,7 +29,7 @@
   ]);
   const VOID_TAGS = new Set(['br', 'img', 'hr']);
 
-  // Estilos permitidos: propriedade -> validador do valor (já em minúsculas).
+  // Allowed styles: property -> value validator (value already lower-cased).
   const FONT_SIZES = /^(xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large|\d+(\.\d+)?(px|pt|em|%))$/;
   const COLORS = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]{3,20})$/;
   const BODY_STYLES = {
@@ -37,7 +37,7 @@
     'font-size': (v) => FONT_SIZES.test(v),
     'font-family': (v) => v === 'monospace',
     color: (v) => COLORS.test(v),
-    // O bloco de código e a lista com traço do menu Format.
+    // The code block and the dashed list from the Format menu.
     'white-space': (v) => v === 'pre-wrap',
     'list-style-type': (v) => /^(disc|circle|square|decimal|"- "|'- ')$/.test(v),
   };
@@ -47,7 +47,7 @@
     'font-weight': (v) => /^(normal|bold|bolder|lighter|[1-9]00)$/.test(v),
     'font-style': (v) => /^(normal|italic|oblique)$/.test(v),
     'text-decoration': (v) => /^(none|underline|line-through)$/.test(v),
-    // `transparent` não diz nada (e é o que o parser de CSS devolve para o atalho `background: url(...)`).
+    // `transparent` says nothing (and it is what the CSS parser returns for the `background: url(...)` shorthand).
     'background-color': (v) => v !== 'transparent' && COLORS.test(v),
     'vertical-align': (v) => /^(top|middle|bottom|baseline)$/.test(v),
     width: (v) => /^\d+(\.\d+)?(px|%)$/.test(v),
@@ -66,20 +66,20 @@
     return template.content;
   };
 
-  /** Esquemas de link permitidos. Nada de `javascript:` nem `data:` em links. */
+  /** Allowed link schemes. No `javascript:` or `data:` in links. */
   const safeHref = (href) => {
     const value = (href || '').trim();
     return /^(https?:|mailto:|tel:)/i.test(value) ? value : null;
   };
 
-  /** `src` de imagem: só `data:image/*` e `cid:` (nunca remoto: rastreador e vazamento do IP). */
+  /** Image `src`: only `data:image/*` and `cid:` (never remote: tracker and IP leak). */
   const safeImageSrc = (src) => {
     const value = (src || '').trim();
     return /^(data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+|cid:[^\s"'<>]+)$/i.test(value) ? value : null;
   };
 
-  // Classes do formato do Gmail que sobrevivem à serialização (o Gmail e o gn-mime as usam para achar a
-  // citação e a assinatura). Qualquer outra classe some.
+  // Gmail-format classes that survive serialization (Gmail and gn-mime use them to find the
+  // quote and the signature). Any other class is dropped.
   const GMAIL_CLASSES = new Set([
     'gmail_quote', 'gmail_quote_container', 'gmail_attr', 'gmail_signature', 'gmail_signature_prefix',
     'gmail_sendername',
@@ -88,13 +88,13 @@
   const gmailClasses = (element) =>
     (element.getAttribute('class') || '').split(/\s+/).filter((name) => GMAIL_CLASSES.has(name));
 
-  /** Os atributos `class`, `dir` e `data-smartmail` permitidos de `div`, `span`, `b`. */
+  /** The `class`, `dir` and `data-smartmail` attributes allowed on `div`, `span`, `b`. */
   const gmailAttributes = (element, classes) => {
     let out = '';
     const dir = (element.getAttribute('dir') || '').toLowerCase();
     const dirAttr = /^(ltr|rtl|auto)$/.test(dir) ? ` dir="${dir}"` : '';
     const classAttr = classes.length ? ` class="${classes.join(' ')}"` : '';
-    // A ordem do Gmail: `dir` antes de `class` nos div e span; `class` antes de `dir` no nome do remetente.
+    // Gmail's order: `dir` before `class` on div and span; `class` before `dir` on the sender name.
     out += element.tagName === 'STRONG' ? classAttr + dirAttr : dirAttr + classAttr;
     if (classes.includes('gmail_signature')) out += ' data-smartmail="gmail_signature"';
     return out;
@@ -110,7 +110,7 @@
       const value = style.getPropertyValue(property).trim().toLowerCase();
       if (validate(value)) declarations.push(`${property}:${value}`);
     }
-    // `white-space` é um atalho: o WebKit só lista as partes (`white-space-collapse`, `text-wrap-mode`).
+    // `white-space` is a shorthand: WebKit only lists the parts (`white-space-collapse`, `text-wrap-mode`).
     if (style && allowed['white-space'] && !declarations.some((entry) => entry.startsWith('white-space:'))) {
       const value = style.getPropertyValue('white-space').trim().toLowerCase();
       if (value && allowed['white-space'](value)) declarations.push(`white-space:${value}`);
@@ -122,7 +122,7 @@
     node.nodeType === Node.ELEMENT_NODE && node.tagName.toLowerCase() === 'div'
     && !node.getAttribute('style') && !node.getAttribute('class') && !node.getAttribute('align');
 
-  /** Converte `<font size|color>` (do `execCommand('fontSize')`) e `align=` em estilo inline. */
+  /** Converts `<font size|color>` (from `execCommand('fontSize')`) and `align=` into inline style. */
   const legacyStyle = (element) => {
     const parts = [];
     if (element.tagName.toLowerCase() === 'font') {
@@ -136,7 +136,7 @@
     return parts;
   };
 
-  /** Serializa os filhos de `parent`. `mode` é "body" ou "quote". */
+  /** Serializes the children of `parent`. `mode` is "body" or "quote". */
   const children = (parent, mode) => {
     let out = '';
     for (const node of parent.childNodes) out += one(node, mode);
@@ -148,13 +148,13 @@
     if (node.nodeType !== Node.ELEMENT_NODE) return '';
     let tag = node.tagName.toLowerCase();
     if (DROP_WITH_CONTENT.has(tag)) return '';
-    // O nome do remetente do cabeçalho de um encaminhamento fica como o Gmail o escreve (`<strong class="gmail_sendername">`).
+    // The sender name in a forward's header stays as Gmail writes it (`<strong class="gmail_sendername">`).
     const sender = tag === 'strong' && node.classList.contains('gmail_sendername');
     if (!sender) tag = RENAMED[tag] || tag;
     const allowedTags = mode === 'quote' ? QUOTE_TAGS : BODY_TAGS;
     const allowedStyles = mode === 'quote' ? QUOTE_STYLES : BODY_STYLES;
 
-    // `<font>`, `<p>` e `<center>` viram span/div com estilo; `<code>` do editor vira span monoespaçado.
+    // `<font>`, `<p>` and `<center>` become a span/div with style; the editor's `<code>` becomes a monospace span.
     const extra = legacyStyle(node);
     if (tag === 'font') tag = 'span';
     if (tag === 'center') { tag = 'div'; extra.push('text-align:center'); }
@@ -162,8 +162,8 @@
     if (tag === 'p' && mode === 'body') tag = 'div';
     if (!allowedTags.has(tag)) return children(node, mode);
 
-    // Dentro da citação do Gmail vale o conjunto de tags e estilos mais largo (uma mensagem citada pode trazer
-    // tabelas), mesmo quando o `mode` de quem chamou é o do corpo.
+    // Inside Gmail's quote the wider set of tags and styles applies (a quoted message may carry
+    // tables), even when the caller's `mode` is the body's.
     const classes = gmailClasses(node);
     const childMode = mode === 'quote' || classes.includes('gmail_quote') ? 'quote' : mode;
     const inline = styleOf(node, allowedStyles);
@@ -183,7 +183,7 @@
       return href ? `<a href="${escapeAttr(href)}" target="_blank">${inner}</a>` : inner;
     }
     if (tag === 'blockquote') {
-      // O botão de citação do editor e a citação de resposta têm o mesmo visual do Gmail.
+      // The editor's quote button and the reply quote look the same as Gmail's.
       return `<blockquote class="gmail_quote" style="${QUOTE_STYLE}">${children(node, childMode)}</blockquote>`;
     }
     if (tag === 'ol') {
@@ -198,16 +198,16 @@
         .join('');
       return `<${tag}${span}${style ? ` style="${escapeAttr(style)}"` : ''}>${children(node, childMode)}</${tag}>`;
     }
-    // `class`, `dir` e `data-smartmail` do formato do Gmail só em div, span e b (os que ele usa).
+    // Gmail-format `class`, `dir` and `data-smartmail` only on div, span and b (the ones it uses).
     const gmail = ['div', 'span', 'b', 'strong'].includes(tag) ? gmailAttributes(node, classes) : '';
-    // Um <span> sem estilo (o `<font size="3">` do tamanho normal) não diz nada: some, o conteúdo fica.
+    // A <span> without style (the normal-size `<font size="3">`) says nothing: it goes away, the content stays.
     if (tag === 'span' && !style && !gmail) return children(node, childMode);
     const attributes = `${gmail}${style ? ` style="${escapeAttr(style)}"` : ''}`;
     if (VOID_TAGS.has(tag)) return `<${tag}${attributes}>`;
     return `<${tag}${attributes}>${children(node, childMode)}</${tag}>`;
   };
 
-  /** O WebKit abre um `<blockquote>` por linha ao teclar Enter numa citação; o Gmail tem um só. */
+  /** WebKit opens one `<blockquote>` per line when Enter is pressed in a quote; Gmail has a single one. */
   const mergeQuotes = (root) => {
     for (const quote of [...root.querySelectorAll('blockquote')]) {
       const previous = quote.previousSibling;
@@ -219,8 +219,8 @@
   };
 
   /**
-   * O corpo do editor: a primeira linha fica solta dentro do `<div dir="ltr">` e as demais em `<div>`s,
-   * como o Gmail faz. Uma primeira linha vazia vira `<br>`.
+   * The editor body: the first line stays loose inside the `<div dir="ltr">` and the others go in `<div>`s,
+   * as Gmail does. An empty first line becomes `<br>`.
    */
   const body = (html) => {
     const fragment = parse(html);
@@ -241,8 +241,8 @@
   const signature = (html) => `<br clear="all"><div><br></div><span class="gmail_signature_prefix">-- </span><br>${SIGNATURE_DIV}${children(parse(html), 'quote')}</div>`;
 
   /**
-   * Resposta: `<div class="gmail_quote">` com a atribuição ("On … wrote:") e a mensagem em blockquote.
-   * Encaminhamento: o cabeçalho "Forwarded message" e a mensagem sem blockquote.
+   * Reply: `<div class="gmail_quote">` with the attribution ("On … wrote:") and the message in a blockquote.
+   * Forward: the "Forwarded message" header and the message without a blockquote.
    */
   const quote = ({ kind = 'reply', attribution = '', headers = [], html = '' }) => {
     const content = children(parse(html), 'quote');
@@ -254,14 +254,14 @@
   };
 
   /**
-   * O HTML final. `options`: `{ signature?: html, signatureAfterQuote?: bool, quote?: {...} }`.
-   * Com a assinatura antes da citação (o padrão), ela fica dentro do `<div dir="ltr">`.
+   * The final HTML. `options`: `{ signature?: html, signatureAfterQuote?: bool, quote?: {...} }`.
+   * With the signature before the quote (the default), it sits inside the `<div dir="ltr">`.
    */
   const serialize = (editorHtml, options = {}) => {
     const sig = options.signature ? signature(options.signature) : '';
     const optionQuote = options.quote ? quote(options.quote) : '';
-    // A citação que já está no editor (uma resposta ou um encaminhamento): do `div.gmail_quote` em diante
-    // fica fora do `<div dir="ltr">` do corpo, como o Gmail faz (o `<br>` que a antecede vai junto).
+    // The quote already in the editor (a reply or a forward): from `div.gmail_quote` onwards
+    // it stays outside the body's `<div dir="ltr">` as Gmail does (the `<br>` before it goes along).
     const fragment = parse(editorHtml);
     mergeQuotes(fragment);
     const nodes = [...fragment.childNodes];
@@ -283,13 +283,13 @@
     return `<div dir="ltr">${body(head)}${sigBefore}${sigOnly}</div>${quoted}${sigAfter}`;
   };
 
-  /** Texto puro do corpo (alternativa text/plain e teste de "mensagem vazia"). */
+  /** Plain text of the body (text/plain alternative and the "empty message" test). */
   const plainText = (editorHtml) => {
     const fragment = parse(editorHtml);
     return (fragment.textContent || '').replace(/ /g, ' ').trim();
   };
 
-  /** HTML de fora (a assinatura de uma conta) filtrado com a lista do conteúdo citado, sem moldura. */
+  /** Outside HTML (an account's signature) filtered with the quoted-content list, without a frame. */
   const clean = (html) => children(parse(html), 'quote');
 
   window.gnSerializer = { serialize, body, quote, signature, plainText, safeHref, clean };

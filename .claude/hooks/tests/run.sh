@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Suíte do hook guard-code-edits.sh (spec P0-02).
-# Uso: bash .claude/hooks/tests/run.sh   (de qualquer diretório; exit 1 se algo falhar)
+# Test suite for the guard-code-edits.sh hook (spec P0-02).
+# Usage: bash .claude/hooks/tests/run.sh   (from any directory; exits 1 if anything fails)
 #
-# Hermética: copia o script para uma árvore temporária
+# Hermetic: copies the script into a temporary tree
 #   <sandbox>/.superconductor/{gnative,gnative-server}/.claude/hooks/
-# e acessa tudo também pelo link simbólico .super.engineering -> .superconductor
-# (como no Superconductor). No fim roda alguns testes com o script real do
-# repositório, confere se a cópia do gnative-server é idêntica e mede o tempo.
-# Roda no bash 3.2 do macOS.
+# and also reaches everything through the .super.engineering -> .superconductor
+# symlink (as in Superconductor). At the end it runs a few tests with the
+# repository's real script, checks that the gnative-server copy is identical
+# and measures the time. Runs on macOS bash 3.2.
 
 set -u
 
@@ -16,10 +16,10 @@ HOOK=$(cd -P "$HERE/.." && pwd -P)/guard-code-edits.sh
 REPO=$(cd -P "$HERE/../../.." && pwd -P)
 SERVER_DIR=$(cd -P "$REPO/../gnative-server" 2>/dev/null && pwd -P || true)
 
-command -v jq >/dev/null 2>&1 || { echo "jq não encontrado" >&2; exit 2; }
-[ -f "$HOOK" ] || { echo "hook não encontrado: $HOOK" >&2; exit 2; }
+command -v jq >/dev/null 2>&1 || { echo "jq not found" >&2; exit 2; }
+[ -f "$HOOK" ] || { echo "hook not found: $HOOK" >&2; exit 2; }
 
-SB=$(mktemp -d "${TMPDIR:-/tmp}/guard-hook-tests.XXXXXX") || { echo "mktemp falhou" >&2; exit 2; }
+SB=$(mktemp -d "${TMPDIR:-/tmp}/guard-hook-tests.XXXXXX") || { echo "mktemp failed" >&2; exit 2; }
 trap 'rm -rf "$SB"' EXIT
 ERRF=$SB/stderr
 NL=$'\n'
@@ -56,18 +56,18 @@ cp "$HOOK" "$SB/solo/gnative-server/.claude/hooks/"
 cp "$HOOK" "$SB/solo/other/.claude/hooks/"
 : >"$G/crates/gn-core/src/lib.rs"
 : >"$G/docs/specs/P0-02.md"
-ln -s ../crates "$G/docs/to-crates"                       # pasta de docs que aponta para código
-ln -s ../crates/gn-core/src/lib.rs "$G/docs/lib-link.md"  # arquivo de doc que aponta para código
-ln -s ../crates/gn-core/src/novo.rs "$G/docs/dangling.md" # link solto que aponta para código
-ln -s loop-b "$G/docs/loop-a.md"                          # ciclo de links
+ln -s ../crates "$G/docs/to-crates"                       # docs folder that points to code
+ln -s ../crates/gn-core/src/lib.rs "$G/docs/lib-link.md"  # doc file that points to code
+ln -s ../crates/gn-core/src/novo.rs "$G/docs/dangling.md" # dangling link that points to code
+ln -s loop-b "$G/docs/loop-a.md"                          # symlink cycle
 ln -s loop-a.md "$G/docs/loop-b"
-ln -s "$OUTSIDE" "$G/docs/out" # pasta de docs que aponta para fora das raízes
+ln -s "$OUTSIDE" "$G/docs/out" # docs folder that points outside the roots
 
 BASH_BIN=$(command -v bash)
 mkdir -p "$SB/bin-nojq" "$SB/bin-brokenjq"
 ln -s "$BASH_BIN" "$SB/bin-nojq/bash"
 ln -s "$BASH_BIN" "$SB/bin-brokenjq/bash"
-printf '#!/bin/sh\necho "jq quebrado" >&2\nexit 3\n' >"$SB/bin-brokenjq/jq"
+printf '#!/bin/sh\necho "broken jq" >&2\nexit 3\n' >"$SB/bin-brokenjq/jq"
 chmod +x "$SB/bin-brokenjq/jq"
 
 HG=$G/.claude/hooks/guard-code-edits.sh
@@ -82,56 +82,56 @@ CALL_PATH=$PATH
 OUT=
 RC=0
 
-# call HOOK PAYLOAD: roda o hook; deixa a saída em OUT, o exit em RC e o stderr em ERRF.
+# call HOOK PAYLOAD: runs the hook; leaves the output in OUT, the exit code in RC and stderr in ERRF.
 call() {
   OUT=$(printf '%s' "$2" | HOME=$CALL_HOME PATH=$CALL_PATH "$1" 2>"$ERRF")
   RC=$?
 }
 
-# pl FERRAMENTA CHAVE CAMINHO [AGENT_TYPE]: payload do PreToolUse.
-# Sem AGENT_TYPE é a thread principal (sem agent_id), como no Claude Code.
+# pl TOOL KEY PATH [AGENT_TYPE]: PreToolUse payload.
+# Without AGENT_TYPE it is the main thread (no agent_id), as in Claude Code.
 pl() {
   jq -nc --arg tool "$1" --arg key "$2" --arg path "$3" --arg agent "${4:-}" --arg cwd "$G" '
     {session_id: "s1", hook_event_name: "PreToolUse", cwd: $cwd, tool_name: $tool, tool_input: {($key): $path}}
     + (if $agent == "" then {} else {agent_id: "agent-1", agent_type: $agent} end)'
 }
-main_edit() { pl Edit file_path "$1"; }   # thread principal edita $1
-by() { pl Edit file_path "$2" "$1"; }      # subagente $1 edita $2
+main_edit() { pl Edit file_path "$1"; }   # main thread edits $1
+by() { pl Edit file_path "$2" "$1"; }      # subagent $1 edits $2
 
-# allow NOME HOOK PAYLOAD: espera "permitir" (sem saída, exit 0, sem stderr).
+# allow NAME HOOK PAYLOAD: expects "allow" (no output, exit 0, no stderr).
 allow() {
   local name=$1
   call "$2" "$3"
   if [ "$RC" -ne 0 ]; then
-    bad "$name" "esperava exit 0; obtido $RC"
+    bad "$name" "expected exit 0; got $RC"
   elif [ -n "$OUT" ]; then
-    bad "$name" "esperava permitir (sem saída); obtido: $OUT"
+    bad "$name" "expected allow (no output); got: $OUT"
   elif [ -s "$ERRF" ]; then
-    bad "$name" "stderr não vazio: $(head -c 200 "$ERRF")"
+    bad "$name" "stderr not empty: $(head -c 200 "$ERRF")"
   else
     ok "$name"
   fi
 }
 
-# deny NOME HOOK PAYLOAD [TRECHO_DO_MOTIVO]: espera o JSON de "deny" em uma linha, exit 0.
+# deny NAME HOOK PAYLOAD [REASON_SNIPPET]: expects the one-line "deny" JSON, exit 0.
 deny() {
   local name=$1 needle=${4:-} decision event reason
   call "$2" "$3"
   if [ "$RC" -ne 0 ]; then
-    bad "$name" "esperava exit 0; obtido $RC"
+    bad "$name" "expected exit 0; got $RC"
     return
   fi
   if [ -s "$ERRF" ] && [ "${ALLOW_STDERR:-0}" != 1 ]; then
-    bad "$name" "stderr não vazio: $(head -c 200 "$ERRF")"
+    bad "$name" "stderr not empty: $(head -c 200 "$ERRF")"
     return
   fi
   case $OUT in
     '')
-      bad "$name" "esperava deny; a saída veio vazia (permitiu)"
+      bad "$name" "expected deny; the output was empty (allowed)"
       return
       ;;
     *"$NL"*)
-      bad "$name" "a saída tem mais de uma linha"
+      bad "$name" "the output has more than one line"
       return
       ;;
   esac
@@ -139,14 +139,14 @@ deny() {
   event=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.hookEventName // ""' 2>/dev/null)
   reason=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null)
   if [ "$decision" != deny ] || [ "$event" != PreToolUse ] || [ -z "$reason" ]; then
-    bad "$name" "JSON de decisão inesperado: $OUT"
+    bad "$name" "unexpected decision JSON: $OUT"
     return
   fi
   if [ -n "$needle" ]; then
     case $reason in
       *"$needle"*) ;;
       *)
-        bad "$name" "motivo sem '$needle': $reason"
+        bad "$name" "reason without '$needle': $reason"
         return
         ;;
     esac
@@ -154,215 +154,215 @@ deny() {
   ok "$name"
 }
 
-REASON_BASE='Código só é editado por executores Sonnet 5.5 (executor-*).'
-REASON_MAIN="$REASON_BASE Escreva uma spec e delegue."
+REASON_BASE='Code is edited only by Sonnet 5.5 executors (executor-*).'
+REASON_MAIN="$REASON_BASE Write a spec and delegate."
 
 # =============================================================================
-section "Spec: permitir"
-allow "doc editado pela thread principal" "$HG" "$(main_edit "$G/docs/specs/P0-02.md")"
-allow ".rs editado por executor-core" "$HG" "$(by executor-core "$G/crates/gn-core/src/lib.rs")"
-allow "caminho em /tmp" "$HG" "$(main_edit /tmp/guard-hook-fora-das-raizes.rs)"
-allow "payload sem caminho (Bash)" "$HG" '{"tool_name":"Bash","tool_input":{"command":"echo x > crates/a.rs"}}'
+section "Spec: allow"
+allow "doc edited by the main thread" "$HG" "$(main_edit "$G/docs/specs/P0-02.md")"
+allow ".rs edited by executor-core" "$HG" "$(by executor-core "$G/crates/gn-core/src/lib.rs")"
+allow "path in /tmp" "$HG" "$(main_edit /tmp/guard-hook-fora-das-raizes.rs)"
+allow "payload without a path (Bash)" "$HG" '{"tool_name":"Bash","tool_input":{"command":"echo x > crates/a.rs"}}'
 
-section "Spec: negar"
-deny ".rs pela thread principal (motivo exato da spec)" "$HG" "$(main_edit "$G/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-deny "Cargo.toml pela thread principal" "$HG" "$(main_edit "$G/Cargo.toml")" "$REASON_MAIN"
-deny ".ts do servidor pela thread principal" "$HG" "$(main_edit "$S/src/server.ts")" "$REASON_MAIN"
-deny "o próprio hook (gnative) pela thread principal" "$HG" "$(main_edit "$G/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
-deny "o próprio hook (gnative-server) pela thread principal" "$HS" "$(main_edit "$S/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
-deny ".rs editado por Explore" "$HG" "$(by Explore "$G/crates/gn-core/src/lib.rs")" "'Explore'"
-deny ".rs editado por reviewer" "$HG" "$(by reviewer "$G/crates/gn-core/src/lib.rs")" "'reviewer'"
-deny ".rs editado por general-purpose" "$HG" "$(by general-purpose "$G/crates/gn-core/src/lib.rs")" "'general-purpose'"
-deny "motivo do subagente repete a regra" "$HG" "$(by Explore "$G/crates/gn-core/src/lib.rs")" "$REASON_BASE"
-deny "NotebookEdit (.ipynb) pela thread principal" "$HG" "$(pl NotebookEdit notebook_path "$G/tools/analise.ipynb")" "$REASON_MAIN"
-allow "NotebookEdit (.ipynb) por executor-tools" "$HG" "$(pl NotebookEdit notebook_path "$G/tools/analise.ipynb" executor-tools)"
-deny "caminho com .. que sai de docs/ para código" "$HG" "$(main_edit "$G/docs/../crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+section "Spec: deny"
+deny ".rs by the main thread (exact reason from the spec)" "$HG" "$(main_edit "$G/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+deny "Cargo.toml by the main thread" "$HG" "$(main_edit "$G/Cargo.toml")" "$REASON_MAIN"
+deny "server .ts by the main thread" "$HG" "$(main_edit "$S/src/server.ts")" "$REASON_MAIN"
+deny "the hook itself (gnative) by the main thread" "$HG" "$(main_edit "$G/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
+deny "the hook itself (gnative-server) by the main thread" "$HS" "$(main_edit "$S/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
+deny ".rs edited by Explore" "$HG" "$(by Explore "$G/crates/gn-core/src/lib.rs")" "'Explore'"
+deny ".rs edited by reviewer" "$HG" "$(by reviewer "$G/crates/gn-core/src/lib.rs")" "'reviewer'"
+deny ".rs edited by general-purpose" "$HG" "$(by general-purpose "$G/crates/gn-core/src/lib.rs")" "'general-purpose'"
+deny "the subagent reason repeats the rule" "$HG" "$(by Explore "$G/crates/gn-core/src/lib.rs")" "$REASON_BASE"
+deny "NotebookEdit (.ipynb) by the main thread" "$HG" "$(pl NotebookEdit notebook_path "$G/tools/analise.ipynb")" "$REASON_MAIN"
+allow "NotebookEdit (.ipynb) by executor-tools" "$HG" "$(pl NotebookEdit notebook_path "$G/tools/analise.ipynb" executor-tools)"
+deny "path with .. that leaves docs/ for code" "$HG" "$(main_edit "$G/docs/../crates/gn-core/src/lib.rs")" "$REASON_MAIN"
 
 # =============================================================================
-section "Doc × código dentro das raízes (thread principal)"
+section "Doc vs code inside the roots (main thread)"
 for rel in CLAUDE.md README.md crates/gn-core/README.md docs/adr/0001.md docs/dados.txt \
   screenshots/01.png .claude/agents/executor-core.md .claude/agents/notas.txt \
   .claude/settings.json .claude/settings.local.json .claude/hooks/README.md; do
   allow "doc: $rel" "$HG" "$(main_edit "$G/$rel")"
 done
-allow "doc no servidor: CLAUDE.md" "$HG" "$(main_edit "$S/CLAUDE.md")"
-allow "doc no servidor: docs/api.md" "$HS" "$(main_edit "$S/docs/api.md")"
+allow "doc in the server: CLAUDE.md" "$HG" "$(main_edit "$S/CLAUDE.md")"
+allow "doc in the server: docs/api.md" "$HS" "$(main_edit "$S/docs/api.md")"
 for rel in Cargo.toml Cargo.lock .gitignore .github/workflows/ci.yml xtask/src/main.rs shim/Package.swift \
   resources/Info.plist web/index.html web/app.js crates/gn-core/docs/modulo.rs \
   .claude/settings.json.bak .claude/hooks/guard-code-edits.sh .claude/hooks/tests/run.sh; do
-  deny "código: $rel" "$HG" "$(main_edit "$G/$rel")" "$REASON_MAIN"
+  deny "code: $rel" "$HG" "$(main_edit "$G/$rel")" "$REASON_MAIN"
 done
 for rel in package.json pnpm-lock.yaml src/server.ts src/rotas/health.test.ts biome.json; do
-  deny "código no servidor: $rel" "$HS" "$(main_edit "$S/$rel")" "$REASON_MAIN"
+  deny "code in the server: $rel" "$HS" "$(main_edit "$S/$rel")" "$REASON_MAIN"
 done
-allow "doc: subagente não executor também pode (Explore em docs/)" "$HG" "$(by Explore "$G/docs/specs/P0-02.md")"
+allow "doc: a non-executor subagent may also edit (Explore in docs/)" "$HG" "$(by Explore "$G/docs/specs/P0-02.md")"
 
 # =============================================================================
-section "Agentes"
+section "Agents"
 for agent in executor-core executor-appkit executor-web executor-platform executor-tools executor-server; do
-  allow "$agent edita .rs" "$HG" "$(by "$agent" "$G/crates/gn-core/src/lib.rs")"
+  allow "$agent edits .rs" "$HG" "$(by "$agent" "$G/crates/gn-core/src/lib.rs")"
 done
-allow "executor-server edita .ts do servidor" "$HS" "$(by executor-server "$S/src/server.ts")"
-allow "executor-platform edita o próprio hook" "$HG" "$(by executor-platform "$G/.claude/hooks/guard-code-edits.sh")"
+allow "executor-server edits the server .ts" "$HS" "$(by executor-server "$S/src/server.ts")"
+allow "executor-platform edits the hook itself" "$HG" "$(by executor-platform "$G/.claude/hooks/guard-code-edits.sh")"
 for agent in Explore reviewer general-purpose Plan statusline-setup claude; do
-  deny "$agent não edita .rs" "$HG" "$(by "$agent" "$G/Cargo.toml")" "'$agent'"
+  deny "$agent does not edit .rs" "$HG" "$(by "$agent" "$G/Cargo.toml")" "'$agent'"
 done
 for agent in executor my-executor-core Executor-core executorcore; do
-  deny "agent_type '$agent' não conta como executor" "$HG" "$(by "$agent" "$G/Cargo.toml")" "'$agent'"
+  deny "agent_type '$agent' does not count as an executor" "$HG" "$(by "$agent" "$G/Cargo.toml")" "'$agent'"
 done
-deny "agent_id sem agent_type" "$HG" \
-  "$(jq -nc --arg p "$G/Cargo.toml" '{agent_id: "a1", tool_name: "Edit", tool_input: {file_path: $p}}')" "sem agent_type"
-deny "agent_type executor-* sem agent_id (thread principal com --agent): nega" "$HG" \
+deny "agent_id without agent_type" "$HG" \
+  "$(jq -nc --arg p "$G/Cargo.toml" '{agent_id: "a1", tool_name: "Edit", tool_input: {file_path: $p}}')" "no agent_type"
+deny "agent_type executor-* without agent_id (main thread with --agent): denies" "$HG" \
   "$(jq -nc --arg p "$G/Cargo.toml" '{agent_type: "executor-core", tool_name: "Edit", tool_input: {file_path: $p}}')" "$REASON_MAIN"
 
 # =============================================================================
-section "Ferramentas e formatos de payload"
-deny "Write em Cargo.toml pela thread principal" "$HG" "$(pl Write file_path "$G/Cargo.toml")" "$REASON_MAIN"
-allow "Write em Cargo.toml por executor-platform" "$HG" "$(pl Write file_path "$G/Cargo.toml" executor-platform)"
-allow "tool_input ausente" "$HG" '{"tool_name":"Bash"}'
-allow "tool_input vazio" "$HG" '{"tool_name":"Bash","tool_input":{}}'
-allow "file_path vazio (com cwd dentro da raiz)" "$HG" \
+section "Tools and payload formats"
+deny "Write to Cargo.toml by the main thread" "$HG" "$(pl Write file_path "$G/Cargo.toml")" "$REASON_MAIN"
+allow "Write to Cargo.toml by executor-platform" "$HG" "$(pl Write file_path "$G/Cargo.toml" executor-platform)"
+allow "tool_input missing" "$HG" '{"tool_name":"Bash"}'
+allow "tool_input empty" "$HG" '{"tool_name":"Bash","tool_input":{}}'
+allow "empty file_path (with cwd inside the root)" "$HG" \
   "$(jq -nc --arg cwd "$G/crates" '{cwd: $cwd, tool_name: "Edit", tool_input: {file_path: ""}}')"
-allow "file_path que não é texto" "$HG" '{"tool_name":"Edit","tool_input":{"file_path":5}}'
-deny "file_path (doc) + notebook_path (código): basta um de código" "$HG" \
+allow "file_path that is not text" "$HG" '{"tool_name":"Edit","tool_input":{"file_path":5}}'
+deny "file_path (doc) + notebook_path (code): one code path is enough" "$HG" \
   "$(jq -nc --arg a "$G/docs/x.md" --arg b "$G/tools/a.ipynb" '{tool_name: "NotebookEdit", tool_input: {file_path: $a, notebook_path: $b}}')" "$REASON_MAIN"
 
 # =============================================================================
-section "Normalização de caminhos"
-allow ".. que sai de código para docs/" "$HG" "$(main_edit "$G/crates/../docs/specs/novo.md")"
-deny ".. depois de componente que não existe (sai de docs/ para código)" "$HG" "$(main_edit "$G/docs/nao-existe/../../crates/gn-core/src/novo.rs")" "$REASON_MAIN"
-allow ".. depois de componente que não existe (volta para docs/)" "$HG" "$(main_edit "$G/crates/nao-existe/../../docs/dados.txt")"
-allow "componentes . em doc" "$HG" "$(main_edit "$G/docs/./specs/./novo.md")"
-deny "componentes . em código" "$HG" "$(main_edit "$G/./crates/./novo.rs")" "$REASON_MAIN"
-deny "barras duplas" "$HG" "$(main_edit "$G//crates//novo.rs")" "$REASON_MAIN"
-deny ".. que sai do gnative para o gnative-server" "$HG" "$(main_edit "$G/docs/../../gnative-server/src/server.ts")" "$REASON_MAIN"
-allow ".. que sai das raízes" "$HG" "$(main_edit "$G/../outside/novo.rs")"
-allow "pasta vizinha com prefixo parecido (gnative-extra) não é raiz" "$HG" "$(main_edit "$REAL/gnative-extra/crates/novo.rs")"
-allow ".. além da raiz do filesystem" "$HG" "$(main_edit /../../../tmp/guard-hook-fora-das-raizes.rs)"
-allow "o próprio sandbox fora das raízes" "$HG" "$(main_edit "$OUTSIDE/novo.rs")"
-deny "raiz acessada pelo link (.super.engineering): código" "$HG" "$(main_edit "$GA/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-allow "raiz acessada pelo link: doc" "$HG" "$(main_edit "$GA/docs/specs/P0-02.md")"
-allow "raiz acessada pelo link: executor edita código" "$HG" "$(by executor-core "$GA/crates/gn-core/src/lib.rs")"
-deny "servidor acessado pelo link: código" "$HG" "$(main_edit "$SA/src/server.ts")" "$REASON_MAIN"
-deny "hook executado pelo link: código pelo caminho real" "$HGA" "$(main_edit "$G/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-allow "hook executado pelo link: doc" "$HGA" "$(main_edit "$G/docs/specs/P0-02.md")"
-deny "hook executado pelo link: o próprio hook pelo link" "$HGA" "$(main_edit "$GA/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
+section "Path normalization"
+allow ".. that leaves code for docs/" "$HG" "$(main_edit "$G/crates/../docs/specs/novo.md")"
+deny ".. after a component that does not exist (leaves docs/ for code)" "$HG" "$(main_edit "$G/docs/nao-existe/../../crates/gn-core/src/novo.rs")" "$REASON_MAIN"
+allow ".. after a component that does not exist (returns to docs/)" "$HG" "$(main_edit "$G/crates/nao-existe/../../docs/dados.txt")"
+allow ". components in a doc" "$HG" "$(main_edit "$G/docs/./specs/./novo.md")"
+deny ". components in code" "$HG" "$(main_edit "$G/./crates/./novo.rs")" "$REASON_MAIN"
+deny "double slashes" "$HG" "$(main_edit "$G//crates//novo.rs")" "$REASON_MAIN"
+deny ".. that leaves gnative for gnative-server" "$HG" "$(main_edit "$G/docs/../../gnative-server/src/server.ts")" "$REASON_MAIN"
+allow ".. that leaves the roots" "$HG" "$(main_edit "$G/../outside/novo.rs")"
+allow "neighbouring folder with a similar prefix (gnative-extra) is not a root" "$HG" "$(main_edit "$REAL/gnative-extra/crates/novo.rs")"
+allow ".. beyond the filesystem root" "$HG" "$(main_edit /../../../tmp/guard-hook-fora-das-raizes.rs)"
+allow "the sandbox itself outside the roots" "$HG" "$(main_edit "$OUTSIDE/novo.rs")"
+deny "root reached through the link (.super.engineering): code" "$HG" "$(main_edit "$GA/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+allow "root reached through the link: doc" "$HG" "$(main_edit "$GA/docs/specs/P0-02.md")"
+allow "root reached through the link: executor edits code" "$HG" "$(by executor-core "$GA/crates/gn-core/src/lib.rs")"
+deny "server reached through the link: code" "$HG" "$(main_edit "$SA/src/server.ts")" "$REASON_MAIN"
+deny "hook run through the link: code by the real path" "$HGA" "$(main_edit "$G/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+allow "hook run through the link: doc" "$HGA" "$(main_edit "$G/docs/specs/P0-02.md")"
+deny "hook run through the link: the hook itself through the link" "$HGA" "$(main_edit "$GA/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
 PHYS=$(cd -P "$G" && pwd -P)
-deny "raiz escrita no caminho físico (/private/var e afins)" "$HG" "$(main_edit "$PHYS/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-deny "pasta de docs que é link para código" "$HG" "$(main_edit "$G/docs/to-crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-allow "pasta de docs que é link para código: executor edita" "$HG" "$(by executor-core "$G/docs/to-crates/gn-core/src/lib.rs")"
-deny "arquivo .md que é link para código" "$HG" "$(main_edit "$G/docs/lib-link.md")" "$REASON_MAIN"
-deny "link solto (.md) que aponta para código" "$HG" "$(main_edit "$G/docs/dangling.md")" "$REASON_MAIN"
-deny "ciclo de links simbólicos nega por segurança" "$HG" "$(main_edit "$G/docs/loop-a.md")" "ciclo de links"
-allow "pasta de docs que é link para fora das raízes" "$HG" "$(main_edit "$G/docs/out/novo.rs")"
-deny "diretórios novos (que ainda não existem): código" "$HG" "$(main_edit "$G/crates/gn-novo/src/fundo/lib.rs")" "$REASON_MAIN"
-allow "diretórios novos: executor cria código" "$HG" "$(by executor-core "$G/crates/gn-novo/src/fundo/lib.rs")"
-allow "diretórios novos: doc" "$HG" "$(main_edit "$G/docs/novo/fundo/nota.md")"
-deny "caixa diferente na raiz não escapa (APFS é case-insensitive)" "$HG" "$(main_edit "$REAL/GNATIVE/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-allow "caixa diferente na raiz não bloqueia doc" "$HG" "$(main_edit "$REAL/GNATIVE/docs/specs/P0-02.md")"
-allow "espaços e acentos em doc" "$HG" "$(main_edit "$G/docs/relatório final.md")"
-deny "espaços em código" "$HG" "$(main_edit "$G/crates/gn core/src/lib.rs")" "$REASON_MAIN"
-allow "quebra de linha no nome (doc que não é .md)" "$HG" "$(main_edit "$G/docs/a${NL}b.rs")"
-deny "quebra de linha no nome (código)" "$HG" "$(main_edit "$G/crates/a${NL}b.rs")" "$REASON_MAIN"
-deny "caracteres de glob em código" "$HG" "$(main_edit "$G/crates/*.rs")" "$REASON_MAIN"
-allow "caracteres de glob em doc" "$HG" "$(main_edit "$G/docs/[x]*.txt")"
+deny "root written as the physical path (/private/var and the like)" "$HG" "$(main_edit "$PHYS/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+deny "docs folder that is a link to code" "$HG" "$(main_edit "$G/docs/to-crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+allow "docs folder that is a link to code: executor edits" "$HG" "$(by executor-core "$G/docs/to-crates/gn-core/src/lib.rs")"
+deny ".md file that is a link to code" "$HG" "$(main_edit "$G/docs/lib-link.md")" "$REASON_MAIN"
+deny "dangling link (.md) that points to code" "$HG" "$(main_edit "$G/docs/dangling.md")" "$REASON_MAIN"
+deny "symlink cycle denies for safety" "$HG" "$(main_edit "$G/docs/loop-a.md")" "symlink cycle"
+allow "docs folder that is a link outside the roots" "$HG" "$(main_edit "$G/docs/out/novo.rs")"
+deny "new directories (not existing yet): code" "$HG" "$(main_edit "$G/crates/gn-novo/src/fundo/lib.rs")" "$REASON_MAIN"
+allow "new directories: executor creates code" "$HG" "$(by executor-core "$G/crates/gn-novo/src/fundo/lib.rs")"
+allow "new directories: doc" "$HG" "$(main_edit "$G/docs/novo/fundo/nota.md")"
+deny "different case in the root does not escape (APFS is case-insensitive)" "$HG" "$(main_edit "$REAL/GNATIVE/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+allow "different case in the root does not block a doc" "$HG" "$(main_edit "$REAL/GNATIVE/docs/specs/P0-02.md")"
+allow "spaces and accents in a doc" "$HG" "$(main_edit "$G/docs/relatório final.md")"
+deny "spaces in code" "$HG" "$(main_edit "$G/crates/gn core/src/lib.rs")" "$REASON_MAIN"
+allow "newline in the name (doc that is not .md)" "$HG" "$(main_edit "$G/docs/a${NL}b.rs")"
+deny "newline in the name (code)" "$HG" "$(main_edit "$G/crates/a${NL}b.rs")" "$REASON_MAIN"
+deny "glob characters in code" "$HG" "$(main_edit "$G/crates/*.rs")" "$REASON_MAIN"
+allow "glob characters in a doc" "$HG" "$(main_edit "$G/docs/[x]*.txt")"
 
-TILDE='~' # ~ literal no payload: o hook o expande com $HOME
+TILDE='~' # literal ~ in the payload: the hook expands it with $HOME
 CALL_HOME=$SB
-deny "~ expandido (código)" "$HG" "$(main_edit "$TILDE/.superconductor/gnative/crates/novo.rs")" "$REASON_MAIN"
-allow "~ expandido (doc que não é .md)" "$HG" "$(main_edit "$TILDE/.superconductor/gnative/docs/dados.txt")"
-allow "~ expandido (fora das raízes)" "$HG" "$(main_edit "$TILDE/outside/novo.rs")"
+deny "~ expanded (code)" "$HG" "$(main_edit "$TILDE/.superconductor/gnative/crates/novo.rs")" "$REASON_MAIN"
+allow "~ expanded (doc that is not .md)" "$HG" "$(main_edit "$TILDE/.superconductor/gnative/docs/dados.txt")"
+allow "~ expanded (outside the roots)" "$HG" "$(main_edit "$TILDE/outside/novo.rs")"
 CALL_HOME=$HOME
 
-deny "caminho relativo + cwd do payload (código)" "$HG" "$(main_edit "crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-allow "caminho relativo + cwd do payload (doc)" "$HG" "$(main_edit "docs/specs/P0-02.md")"
-deny "caminho relativo + cwd do payload (.. para código)" "$HG" "$(main_edit "docs/../crates/novo.rs")" "$REASON_MAIN"
+deny "relative path + payload cwd (code)" "$HG" "$(main_edit "crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+allow "relative path + payload cwd (doc)" "$HG" "$(main_edit "docs/specs/P0-02.md")"
+deny "relative path + payload cwd (.. to code)" "$HG" "$(main_edit "docs/../crates/novo.rs")" "$REASON_MAIN"
 cd "$G" || exit 2
-deny "caminho relativo sem cwd no payload usa o cwd do processo" "$HG" \
+deny "relative path without a payload cwd uses the process cwd" "$HG" \
   "$(jq -nc '{tool_name: "Edit", tool_input: {file_path: "Cargo.toml"}}')" "$REASON_MAIN"
 cd "$HERE" || exit 2
 
-section "Invocação do hook: caminho relativo (como no settings.json) e link simbólico"
+section "Hook invocation: relative path (as in settings.json) and symlink"
 cd "$G" || exit 2
-deny "invocado por caminho relativo (.claude/hooks/...): código" ".claude/hooks/guard-code-edits.sh" "$(main_edit "$G/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-allow "invocado por caminho relativo (.claude/hooks/...): doc" ".claude/hooks/guard-code-edits.sh" "$(main_edit "$G/docs/specs/P0-02.md")"
-deny "invocado por ./ : o próprio hook" "./.claude/hooks/guard-code-edits.sh" "$(main_edit "$G/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
+deny "invoked by a relative path (.claude/hooks/...): code" ".claude/hooks/guard-code-edits.sh" "$(main_edit "$G/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+allow "invoked by a relative path (.claude/hooks/...): doc" ".claude/hooks/guard-code-edits.sh" "$(main_edit "$G/docs/specs/P0-02.md")"
+deny "invoked by ./ : the hook itself" "./.claude/hooks/guard-code-edits.sh" "$(main_edit "$G/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
 cd "$G/docs/specs" || exit 2
-deny "invocado de uma subpasta (../../.claude/hooks/...)" "../../.claude/hooks/guard-code-edits.sh" "$(main_edit "$G/Cargo.toml")" "$REASON_MAIN"
-allow "invocado de uma subpasta: executor edita código" "../../.claude/hooks/guard-code-edits.sh" "$(by executor-core "$G/Cargo.toml")"
+deny "invoked from a subfolder (../../.claude/hooks/...)" "../../.claude/hooks/guard-code-edits.sh" "$(main_edit "$G/Cargo.toml")" "$REASON_MAIN"
+allow "invoked from a subfolder: executor edits code" "../../.claude/hooks/guard-code-edits.sh" "$(by executor-core "$G/Cargo.toml")"
 cd "$HERE" || exit 2
-# Hook instalado por link simbólico: a raiz é onde o link está, não onde está o alvo.
+# Hook installed through a symlink: the root is where the link is, not where the target is.
 mkdir -p "$SB/solo/linked/.claude/hooks"
 ln -s "$HG" "$SB/solo/linked/.claude/hooks/guard-code-edits.sh"
 HLINK=$SB/solo/linked/.claude/hooks/guard-code-edits.sh
-deny "hook instalado por link: protege o repositório do link" "$HLINK" "$(main_edit "$SB/solo/linked/src/novo.rs")" "$REASON_MAIN"
-allow "hook instalado por link: não protege o repositório do alvo" "$HLINK" "$(main_edit "$G/crates/gn-core/src/lib.rs")"
+deny "hook installed through a link: protects the link's repository" "$HLINK" "$(main_edit "$SB/solo/linked/src/novo.rs")" "$REASON_MAIN"
+allow "hook installed through a link: does not protect the target's repository" "$HLINK" "$(main_edit "$G/crates/gn-core/src/lib.rs")"
 
-section "Raízes: o repositório do script e só os irmãos que existem"
-deny "gnative: repositório do próprio script (vê o gnative-server ao lado)" "$HG" "$(main_edit "$S/src/server.ts")" "$REASON_MAIN"
-deny "gnative-server: vê o gnative ao lado" "$HS" "$(main_edit "$G/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
-deny "sem o irmão gnative: o próprio repositório continua protegido" "$HSOLO" "$(main_edit "$SB/solo/gnative-server/src/server.ts")" "$REASON_MAIN"
-allow "sem o irmão gnative: caminho do irmão que não existe fica fora" "$HSOLO" "$(main_edit "$SB/solo/gnative/crates/novo.rs")"
-deny "repositório com outro nome: a raiz é onde o script está" "$HOTHER" "$(main_edit "$SB/solo/other/src/novo.rs")" "$REASON_MAIN"
-allow "repositório com outro nome: doc" "$HOTHER" "$(main_edit "$SB/solo/other/docs/nota.md")"
+section "Roots: the script's repository and only the siblings that exist"
+deny "gnative: the script's own repository (sees the gnative-server next to it)" "$HG" "$(main_edit "$S/src/server.ts")" "$REASON_MAIN"
+deny "gnative-server: sees the gnative next to it" "$HS" "$(main_edit "$G/crates/gn-core/src/lib.rs")" "$REASON_MAIN"
+deny "without the gnative sibling: the repository itself stays protected" "$HSOLO" "$(main_edit "$SB/solo/gnative-server/src/server.ts")" "$REASON_MAIN"
+allow "without the gnative sibling: a path in the missing sibling is outside" "$HSOLO" "$(main_edit "$SB/solo/gnative/crates/novo.rs")"
+deny "repository with another name: the root is where the script is" "$HOTHER" "$(main_edit "$SB/solo/other/src/novo.rs")" "$REASON_MAIN"
+allow "repository with another name: doc" "$HOTHER" "$(main_edit "$SB/solo/other/docs/nota.md")"
 
 # =============================================================================
-section "Falha fechada"
-deny "JSON inválido" "$HG" '{isto não é json' "payload inválido"
-deny "stdin vazio" "$HG" '' "payload inválido"
-deny "JSON que não é objeto (array)" "$HG" '[1,2,3]' "payload inválido"
-deny "JSON que não é objeto (null)" "$HG" 'null' "payload inválido"
+section "Fail closed"
+deny "invalid JSON" "$HG" '{this is not json' "invalid payload"
+deny "empty stdin" "$HG" '' "invalid payload"
+deny "JSON that is not an object (array)" "$HG" '[1,2,3]' "invalid payload"
+deny "JSON that is not an object (null)" "$HG" 'null' "invalid payload"
 CALL_PATH=$SB/bin-nojq
-deny "jq ausente (até um doc é negado)" "$HG" "$(main_edit "$G/docs/specs/P0-02.md")" "jq indisponível"
+deny "jq missing (even a doc is denied)" "$HG" "$(main_edit "$G/docs/specs/P0-02.md")" "jq is unavailable"
 CALL_PATH=$SB/bin-brokenjq
-ALLOW_STDERR=1 deny "jq que falha (até um doc é negado)" "$HG" "$(main_edit "$G/docs/specs/P0-02.md")" "jq indisponível"
+ALLOW_STDERR=1 deny "jq that fails (even a doc is denied)" "$HG" "$(main_edit "$G/docs/specs/P0-02.md")" "jq is unavailable"
 CALL_PATH=$PATH
 
-# Mutante: injeta uma variável não definida logo depois do trap. Com set -u o
-# script morre sem decidir; a rede de segurança tem de negar mesmo assim.
+# Mutant: injects an undefined variable right after the trap. With set -u the
+# script dies without deciding; the safety net must deny anyway.
 MUT=$SB/mutante/.claude/hooks/guard-code-edits.sh
 mkdir -p "$SB/mutante/.claude/hooks"
 awk '{ print } /^trap /{ print ": \"${GUARD_TEST_UNSET}\"" }' "$HOOK" >"$MUT"
 chmod +x "$MUT"
 if grep -q GUARD_TEST_UNSET "$MUT"; then
-  ALLOW_STDERR=1 deny "script que morre antes de decidir (set -u) nega" "$MUT" "$(main_edit "$G/docs/specs/P0-02.md")" "erro interno"
+  ALLOW_STDERR=1 deny "script that dies before deciding (set -u) denies" "$MUT" "$(main_edit "$G/docs/specs/P0-02.md")" "internal hook error"
 else
-  bad "script que morre antes de decidir (set -u) nega" "âncora 'trap' não encontrada no hook; ajuste o mutante"
+  bad "script that dies before deciding (set -u) denies" "'trap' anchor not found in the hook; adjust the mutant"
 fi
 
 # =============================================================================
-section "Script real do repositório"
-if [ -x "$HOOK" ]; then ok "guard-code-edits.sh tem permissão de execução"; else bad "guard-code-edits.sh tem permissão de execução" "chmod +x"; fi
+section "The repository's real script"
+if [ -x "$HOOK" ]; then ok "guard-code-edits.sh is executable"; else bad "guard-code-edits.sh is executable" "chmod +x"; fi
 if [ "$(head -n 1 "$HOOK")" = '#!/usr/bin/env bash' ]; then ok "shebang #!/usr/bin/env bash"; else bad "shebang" "$(head -n 1 "$HOOK")"; fi
-if bash -n "$HOOK" 2>"$ERRF"; then ok "bash -n (sintaxe)"; else bad "bash -n (sintaxe)" "$(cat "$ERRF")"; fi
-if /bin/bash -n "$HOOK" 2>"$ERRF"; then ok "/bin/bash -n (bash do sistema)"; else bad "/bin/bash -n (bash do sistema)" "$(cat "$ERRF")"; fi
-deny "real: o próprio hook pela thread principal" "$HOOK" "$(main_edit "$REPO/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
-deny "real: Cargo.toml pela thread principal" "$HOOK" "$(main_edit "$REPO/Cargo.toml")" "$REASON_MAIN"
-allow "real: docs/PLAN.md pela thread principal" "$HOOK" "$(main_edit "$REPO/docs/PLAN.md")"
-allow "real: CLAUDE.md pela thread principal" "$HOOK" "$(main_edit "$REPO/CLAUDE.md")"
-allow "real: .claude/settings.json pela thread principal" "$HOOK" "$(main_edit "$REPO/.claude/settings.json")"
-allow "real: xtask por executor-platform" "$HOOK" "$(by executor-platform "$REPO/xtask/src/main.rs")"
-allow "real: caminho em /tmp" "$HOOK" "$(main_edit /tmp/guard-hook-fora-das-raizes.rs)"
+if bash -n "$HOOK" 2>"$ERRF"; then ok "bash -n (syntax)"; else bad "bash -n (syntax)" "$(cat "$ERRF")"; fi
+if /bin/bash -n "$HOOK" 2>"$ERRF"; then ok "/bin/bash -n (system bash)"; else bad "/bin/bash -n (system bash)" "$(cat "$ERRF")"; fi
+deny "real: the hook itself by the main thread" "$HOOK" "$(main_edit "$REPO/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
+deny "real: Cargo.toml by the main thread" "$HOOK" "$(main_edit "$REPO/Cargo.toml")" "$REASON_MAIN"
+allow "real: docs/PLAN.md by the main thread" "$HOOK" "$(main_edit "$REPO/docs/PLAN.md")"
+allow "real: CLAUDE.md by the main thread" "$HOOK" "$(main_edit "$REPO/CLAUDE.md")"
+allow "real: .claude/settings.json by the main thread" "$HOOK" "$(main_edit "$REPO/.claude/settings.json")"
+allow "real: xtask by executor-platform" "$HOOK" "$(by executor-platform "$REPO/xtask/src/main.rs")"
+allow "real: path in /tmp" "$HOOK" "$(main_edit /tmp/guard-hook-fora-das-raizes.rs)"
 if [ -n "$SERVER_DIR" ]; then
-  deny "real: .ts do servidor pela thread principal" "$HOOK" "$(main_edit "$SERVER_DIR/src/server.ts")" "$REASON_MAIN"
-  allow "real: CLAUDE.md do servidor pela thread principal" "$HOOK" "$(main_edit "$SERVER_DIR/CLAUDE.md")"
+  deny "real: server .ts by the main thread" "$HOOK" "$(main_edit "$SERVER_DIR/src/server.ts")" "$REASON_MAIN"
+  allow "real: the server's CLAUDE.md by the main thread" "$HOOK" "$(main_edit "$SERVER_DIR/CLAUDE.md")"
   SERVER_HOOK=$SERVER_DIR/.claude/hooks/guard-code-edits.sh
   if [ ! -f "$SERVER_HOOK" ]; then
-    bad "cópia em gnative-server" "não existe: $SERVER_HOOK"
+    bad "copy in gnative-server" "does not exist: $SERVER_HOOK"
   else
-    if cmp -s "$HOOK" "$SERVER_HOOK"; then ok "cópia em gnative-server é idêntica (cmp)"; else bad "cópia em gnative-server é idêntica (cmp)" "os arquivos diferem"; fi
-    if [ -x "$SERVER_HOOK" ]; then ok "cópia em gnative-server tem permissão de execução"; else bad "cópia em gnative-server tem permissão de execução" "chmod +x"; fi
-    deny "real (cópia do servidor): o próprio hook pela thread principal" "$SERVER_HOOK" "$(main_edit "$SERVER_DIR/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
-    deny "real (cópia do servidor): código do gnative pela thread principal" "$SERVER_HOOK" "$(main_edit "$REPO/Cargo.toml")" "$REASON_MAIN"
-    allow "real (cópia do servidor): doc do gnative pela thread principal" "$SERVER_HOOK" "$(main_edit "$REPO/docs/PLAN.md")"
+    if cmp -s "$HOOK" "$SERVER_HOOK"; then ok "copy in gnative-server is identical (cmp)"; else bad "copy in gnative-server is identical (cmp)" "the files differ"; fi
+    if [ -x "$SERVER_HOOK" ]; then ok "copy in gnative-server is executable"; else bad "copy in gnative-server is executable" "chmod +x"; fi
+    deny "real (server copy): the hook itself by the main thread" "$SERVER_HOOK" "$(main_edit "$SERVER_DIR/.claude/hooks/guard-code-edits.sh")" "$REASON_MAIN"
+    deny "real (server copy): gnative code by the main thread" "$SERVER_HOOK" "$(main_edit "$REPO/Cargo.toml")" "$REASON_MAIN"
+    allow "real (server copy): gnative doc by the main thread" "$SERVER_HOOK" "$(main_edit "$REPO/docs/PLAN.md")"
   fi
 else
-  printf 'skip  gnative-server não existe ao lado deste repositório (cópia e testes do servidor)\n'
+  printf 'skip  gnative-server does not exist next to this repository (server copy and tests)\n'
 fi
 
 # =============================================================================
-section "Desempenho (< 100 ms por chamada, média de 20)"
-# bench HOOK ARQUIVO_PAYLOAD N: imprime a média em ms (inteiro).
+section "Performance (< 100 ms per call, average of 20)"
+# bench HOOK PAYLOAD_FILE N: prints the average in ms (integer).
 bench() {
   local hook=$1 pf=$2 n=$3 t
   TIMEFORMAT=%3R
@@ -380,15 +380,15 @@ perf() { # perf NOME HOOK PAYLOAD
   local avg
   printf '%s' "$3" >"$SB/bench.json"
   avg=$(bench "$2" "$SB/bench.json" 20)
-  if [ "$avg" -lt 100 ]; then ok "$1: ${avg} ms em média"; else bad "$1" "média de ${avg} ms (limite 100 ms)"; fi
+  if [ "$avg" -lt 100 ]; then ok "$1: ${avg} ms on average"; else bad "$1" "average of ${avg} ms (limit 100 ms)"; fi
 }
-perf "doc pela thread principal" "$HG" "$(main_edit "$G/docs/specs/P0-02.md")"
-perf "código negado" "$HG" "$(main_edit "$G/crates/gn-core/src/lib.rs")"
-perf "executor edita código" "$HG" "$(by executor-core "$GA/crates/gn-core/src/lib.rs")"
+perf "doc by the main thread" "$HG" "$(main_edit "$G/docs/specs/P0-02.md")"
+perf "denied code" "$HG" "$(main_edit "$G/crates/gn-core/src/lib.rs")"
+perf "executor edits code" "$HG" "$(by executor-core "$GA/crates/gn-core/src/lib.rs")"
 BIG=$(head -c 262144 /dev/zero | tr '\0' 'x')
-perf "Write de 256 KB por executor" "$HG" \
+perf "256 KB Write by an executor" "$HG" \
   "$(jq -nc --arg p "$G/crates/gn-core/src/lib.rs" --arg c "$BIG" '{agent_id: "a1", agent_type: "executor-core", tool_name: "Write", tool_input: {file_path: $p, content: $c}}')"
 
 # =============================================================================
-printf '\n%d ok, %d falhas\n' "$PASS" "$FAIL"
+printf '\n%d ok, %d failures\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

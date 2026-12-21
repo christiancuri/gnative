@@ -25,10 +25,11 @@ secrets/
 *.pem
 *_private_key*
 
-# Legacy Rust app: build output
-legacy/target/
-legacy/dist/
-legacy/tools/fidelity/.build/
+# Local working notes and the old Rust app (not published)
+legacy/
+docs/*
+!docs/images/
+
 *.profraw
 
 # Local scratch

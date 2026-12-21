@@ -1,5 +1,5 @@
-/* Estilos do compositor (autoria própria). O corpo segue a aparência do sistema; o HTML de saída leva
-   estilos inline próprios (ver serializer.js) e não depende desta folha. */
+/* Composer styles (original work). The body follows the system appearance; the output HTML carries its
+   own inline styles (see serializer.js) and does not depend on this sheet. */
 :root {
   color-scheme: light dark;
   --gn-text: #1d1d1f;
@@ -11,9 +11,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --gn-text: #ffffff;       /* medido em respostas do Mimestream (escuro) */
+    --gn-text: #ffffff;       /* measured from replies in Mimestream (dark) */
     --gn-background: #1e1e1e;
-    --gn-muted: #9b9b9b;      /* idem: atribuição, citação e a barra da citação */
+    --gn-muted: #9b9b9b;      /* same: attribution, quote and the quote bar */
     --gn-rule: #9b9b9b;
     --gn-link: #6cb2ff;
   }
@@ -52,12 +52,12 @@ html, body {
   padding-left: 1ex;
   border-left: 1px solid var(--gn-rule);
 }
-/* Resposta: a atribuição e a citação em cinza. Encaminhamento: só o cabeçalho; o original fica na cor normal. */
+/* Reply: the attribution and the quote in grey. Forward: only the header; the original keeps the normal colour. */
 #editor blockquote.gmail_quote { color: var(--gn-muted); }
-/* O estilo inline da citação do Gmail traz a barra em cinza-claro fixo; no editor ela segue o tema. */
+/* Gmail's inline quote style carries a fixed light-grey bar; in the editor it follows the theme. */
 #editor blockquote.gmail_quote { border-left-color: var(--gn-rule) !important; }
 #editor .gmail_attr { color: var(--gn-muted); }
-/* Na atribuição e no cabeçalho do encaminhamento o endereço e o nome ficam como texto (o HTML de saída os mantém). */
+/* In the attribution and the forward header the address and the name show as plain text (the output HTML keeps them). */
 #editor .gmail_attr a { color: inherit; text-decoration: none; }
 #editor .gmail_sendername { font-weight: normal; }
 #editor .gn-code, #editor span[style*="monospace"] {
