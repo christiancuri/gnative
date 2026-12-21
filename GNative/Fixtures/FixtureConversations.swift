@@ -47,6 +47,8 @@ enum FixtureConversations {
         case "n-contract": contract(key)
         case "a-logo": logo(key)
         case "a-spam": spam(key)
+        case "p-code": codes(key, ages: [120])
+        case "p-codes": codes(key, ages: [26 * 60, 11 * 60, 90])
         default: synthesized(key)
         }
     }
@@ -219,6 +221,25 @@ enum FixtureConversations {
         return ConversationContent(
             key: key, subject: "You may already have won", accountName: "Atelier", mailbox: "Spam", labelIDs: [SystemLabel.spam],
             messages: [message], suggestions: [], meName: lia.name, meEmail: lia.email
+        )
+    }
+
+    /// Sign-in codes from one fictional sender, oldest first; `ages` are seconds before the fixture clock.
+    private static func codes(_ key: ThreadKey, ages: [Int]) -> ConversationContent {
+        let lia = me[key.accountID] ?? ConversationParticipant(name: "Lia Duarte", email: "lia@personal.example", isMe: true)
+        let sender = ConversationParticipant(name: "Acme Accounts", email: "no-reply@accounts.acme.example")
+        let values = ["604917", "338201", "811523"]
+        let messages = ages.enumerated().map { index, age in
+            let code = values[index % values.count]
+            let text = "Your Acme verification code is \(code). It expires in 10 minutes."
+            return ConversationMessage(
+                id: "c\(index)", sender: sender, to: [lia], date: FixtureDataSource.now.addingTimeInterval(-TimeInterval(age)),
+                html: "<p>\(text)</p>", plainText: text, isUnread: index == ages.count - 1, loginCode: code
+            )
+        }
+        return ConversationContent(
+            key: key, subject: "Your Acme verification code", accountName: "Personal", messages: messages, suggestions: [],
+            meName: lia.name, meEmail: lia.email
         )
     }
 

@@ -31,7 +31,6 @@ final class SystemIntegration {
     @ObservationIgnored private var sendTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var onboardingHandled = false
-    @ObservationIgnored private var clipboardClear: Task<Void, Never>?
 
     init(main: MainWindowModel, composer: ComposerHub) {
         self.main = main
@@ -167,18 +166,7 @@ final class SystemIntegration {
     }
 
     private func copy(_ code: String) {
-        let board = NSPasteboard.general
-        board.clearContents()
-        board.setString(code, forType: .string)
-        clipboardClear?.cancel()
-        guard preferences.app.general.clearClipboardAfterCode else { return }
-        let count = board.changeCount
-        clipboardClear = Task {
-            try? await Task.sleep(for: .seconds(90))
-            // Only if nothing else was copied meanwhile.
-            guard !Task.isCancelled, board.changeCount == count else { return }
-            board.clearContents()
-        }
+        CodeClipboard.copy(code, clearAfter: preferences.app.general.clearClipboardAfterCode)
     }
 
     // MARK: mailto

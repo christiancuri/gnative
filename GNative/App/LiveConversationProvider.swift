@@ -59,7 +59,8 @@ struct LiveConversationProvider: ConversationProviding {
         let inline = await inlineResources(of: content, html: html, account: account, messageID: message.id)
         let attachments = await attachmentList(message, account: account)
         let unsubscribe = content.flatMap { Unsubscribe.parse($0.headers) }.flatMap(Self.map)
-        let code = LoginCodeDetector.detect(subject: message.subject, text: plain, sender: message.from?.email)?.code
+        let found = content?.loginCode
+            ?? LoginCodeDetector.detect(subject: message.subject, text: plain, sender: message.from?.email)
         let sender = Self.participant(message.from, me: me)
         let isDraft = message.labelIDs.contains(SystemLabel.draft)
         // A draft shows only what the user wrote, never the quoted original; empty when there is none.
@@ -71,7 +72,7 @@ struct LiveConversationProvider: ConversationProviding {
             plainText: textSplit?.body ?? plain, snippet: isDraft ? draftText : HTMLText.decodeSnippet(message.snippet),
             attachments: attachments, inline: inline,
             isStarred: message.labelIDs.contains(SystemLabel.starred), isUnread: message.isUnread, isDraft: isDraft,
-            quotedHTML: htmlSplit?.quoted, quotedText: textSplit?.quoted, unsubscribe: unsubscribe, loginCode: code,
+            quotedHTML: htmlSplit?.quoted, quotedText: textSplit?.quoted, unsubscribe: unsubscribe, loginCode: found?.code, loginLink: found?.link,
             avatarURL: message.from.flatMap { avatars?.avatar(for: $0.email)?.fileURL }
         )
     }

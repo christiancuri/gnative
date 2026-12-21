@@ -53,6 +53,12 @@ struct ConversationView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ConversationHeader(model: model, content: content, tint: tint)
+                    if let banner = LoginCodeBanner.latest(in: content.messages) {
+                        LoginCodeBannerView(banner: banner, now: model.now, tint: tint, key: model.currentKey) { model.perform($0) }
+                            .padding(.leading, 23)
+                            .padding(.trailing, ReaderMetrics.trailing)
+                            .padding(.bottom, 14)
+                    }
                     SummaryCard(model: model, tint: tint)
                     rows(content)
                 }

@@ -233,7 +233,7 @@ struct MessageCard: View {
             MessageBodyView(model: model, message: message, index: index)
                 .padding(.top, 16)
             if message.quotedHTML != nil || message.quotedText != nil { quoteToggle.padding(.top, 8) }
-            if message.loginCode != nil || message.unsubscribe != nil { extras.padding(.top, 10) }
+            if message.unsubscribe != nil { extras.padding(.top, 10) }
             if !message.attachments.isEmpty {
                 AttachmentsView(model: model, message: message).padding(.top, 14)
             }
@@ -260,25 +260,9 @@ struct MessageCard: View {
         .accessibilityLabel(model.quoteOpen.contains(message.id) ? "Hide quoted text" : "Show quoted text")
     }
 
-    /// The login-code pill and the unsubscribe link of mailing-list messages.
+    /// The unsubscribe link of mailing-list messages.
     private var extras: some View {
         HStack(spacing: 10) {
-            if let code = message.loginCode {
-                Button { model.perform(.copyCode(code)) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "key").font(.system(size: 12))
-                        Text(code).font(GNFont.mono)
-                        Text("Copy").font(GNFont.control).foregroundStyle(GNToken.text3.color)
-                    }
-                    .foregroundStyle(GNToken.text.color)
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .background(GNToken.bgInset.color, in: Capsule())
-                    .overlay(Capsule().strokeBorder(tint.color))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Copy sign-in code \(code)")
-            }
             if message.unsubscribe != nil, let key = model.currentKey {
                 Button("Unsubscribe") { model.perform(.unsubscribe(key, messageID: message.id)) }
                     .buttonStyle(GNSecondaryButtonStyle())

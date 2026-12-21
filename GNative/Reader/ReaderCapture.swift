@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import GNCore
+import GNDesign
 import SwiftUI
 
 /// Debug-only: with `GN_READER_CAPTURE_DIR` set, the app renders the SW-32 conversation scenarios (dark and light) as PNG
@@ -37,6 +38,14 @@ enum ReaderCapture {
         return AnyView(MainWindowView(model: model).environment(\.conversationModel, conversation).frame(width: 1440, height: 900))
     }
 
+    /// The conversation column alone (SW-81): a thread of sign-in codes.
+    private static func bannerView(thread: String) async -> AnyView {
+        let model = MainWindowModel.fixture()
+        let conversation = viewModel(model: model)
+        await conversation.load(ThreadKey(accountID: FixtureDataSource.personal, threadID: thread))
+        return AnyView(ConversationView(model: conversation, tint: AccountPalette.entries[0].tint, fromOptions: []))
+    }
+
     private static var scenarios: [Scenario] {
         [
             Scenario(name: "unified", size: CGSize(width: 1440, height: 900)) { await mainWindow(key: personalViewing) },
@@ -66,6 +75,12 @@ enum ReaderCapture {
                     vm.sendReply()
                     vm.replyDidFinish(success: false)
                 }
+            },
+            Scenario(name: "code-banner", size: CGSize(width: 760, height: 520)) {
+                await bannerView(thread: "p-code")
+            },
+            Scenario(name: "code-banner-thread", size: CGSize(width: 760, height: 620)) {
+                await bannerView(thread: "p-codes")
             },
             Scenario(name: "window", size: CGSize(width: 760, height: 860)) {
                 let model = MainWindowModel.fixture()

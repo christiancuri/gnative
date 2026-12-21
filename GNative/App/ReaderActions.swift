@@ -34,11 +34,12 @@ struct ReaderActions {
         case let .unsubscribe(key, messageID):
             Task { await unsubscribe(key, messageID: messageID, conversation: conversation) }
         case let .copyCode(code):
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(code, forType: .string)
-            model.toasts.show(ToastRequest(kind: .info, message: "Code copied.", duration: 3))
+            CodeClipboard.copy(code, clearAfter: PreferencesStorage().loadApp().general.clearClipboardAfterCode)
             // Copying the code is an explicit read, whatever the "Mark as read" delay says.
             if let key = conversation.currentKey { model.perform(.markRead, on: [key]) }
+        case let .openSignInLink(key, url):
+            NSWorkspace.shared.open(url)
+            model.perform(.markRead, on: [key])
         case let .summarize(key):
             Task { await summarize(key, conversation: conversation) }
         case let .sendReply(_, text, from):

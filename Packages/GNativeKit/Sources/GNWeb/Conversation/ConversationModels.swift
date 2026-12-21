@@ -81,6 +81,8 @@ public struct ConversationMessage: Hashable, Sendable, Identifiable {
     public var unsubscribe: ConversationUnsubscribe?
     /// A sign-in code found in the message, for the "Copy code" pill.
     public var loginCode: String?
+    /// A magic sign-in link found in the message (when it has no code), for the "Open Sign-in Link" banner.
+    public var loginLink: URL?
     /// A cached sender photo or logo (GNAvatar), a file on disk.
     public var avatarURL: URL?
 
@@ -102,12 +104,14 @@ public struct ConversationMessage: Hashable, Sendable, Identifiable {
         quotedText: String? = nil,
         unsubscribe: ConversationUnsubscribe? = nil,
         loginCode: String? = nil,
+        loginLink: URL? = nil,
         avatarURL: URL? = nil
     ) {
         self.quotedHTML = quotedHTML
         self.quotedText = quotedText
         self.unsubscribe = unsubscribe
         self.loginCode = loginCode
+        self.loginLink = loginLink
         self.avatarURL = avatarURL
         self.id = id
         self.sender = sender
@@ -211,5 +215,6 @@ public enum ConversationIntent: Hashable, Sendable {
     case retryLoad(ThreadKey)
     case unsubscribe(ThreadKey, messageID: String)
     case copyCode(String)
+    case openSignInLink(ThreadKey, URL)
     case summarize(ThreadKey)
 }
