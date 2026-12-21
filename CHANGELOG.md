@@ -3,6 +3,13 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.5
+
+- **True dark mode for emails**: light emails are adapted to dark the way Gmail's mobile app does it (dark backgrounds, light text, brand colors kept, images untouched). Emails that are already dark show as designed. "Always light" is still available in Settings › Reading & Privacy.
+- **Tables keep their layout**: columns no longer collapse letter by letter, and icons keep their size.
+- **Image-only emails show again**: the tracker blocker now removes only tracking pixels, not every image from mailing platforms.
+- **Code pop-up placement**: the sign-in code pop-up now appears at the bottom center, above the Dock. Choose the position and the distance from the edge in Settings › General › Sign-in Codes.
+
 ## 0.3.4
 
 - **Readable emails in Dark Mode**: text that would be too dark on its background is lightened automatically, designed emails show on a light card at full brightness (no more washed-out look), and you can choose Automatic, Always light or Match app theme in Settings › Reading & Privacy, or flip a single message from its ⋯ menu.
