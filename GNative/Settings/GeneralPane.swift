@@ -21,6 +21,16 @@ struct GeneralPane: View {
                     SwitchRow(title: "Show a pop-up when a code arrives in the background", isOn: model.binding(\.general.showLoginCodeHUD))
                     SwitchRow(title: "Copy the code automatically", isOn: model.binding(\.general.copyLoginCodeAutomatically))
                     SwitchRow(title: "Clear the clipboard 90 seconds after copying a code", isOn: model.binding(\.general.clearClipboardAfterCode))
+                    PopupRow(title: "Pop-up Position", selection: model.binding(\.general.codeHUDPosition), label: \.settingsTitle)
+                    GNSettingsRow("Distance from Edge", hint: "How far the pop-up sits from the top or bottom of the screen.") {
+                        HStack(spacing: 10) {
+                            Slider(value: model.binding(\.general.codeHUDOffset), in: CodeHUDPlacement.offsetRange, step: 10)
+                                .frame(width: 140)
+                                .accessibilityLabel("Distance from edge")
+                            Text("\(Int(model.preferences.app.general.codeHUDOffset)) pt").font(GNFont.mono).foregroundStyle(GNToken.text2.color)
+                                .frame(width: 48, alignment: .trailing)
+                        }
+                    }
                 }
             }
         } trailing: {

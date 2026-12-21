@@ -38,6 +38,7 @@ enum SystemCapture {
                 await onboarding(dark: dark, directory: directory)
                 await menuBar(dark: dark, directory: directory)
                 await hud(dark: dark, directory: directory)
+                await hudPlacement(dark: dark, directory: directory)
             }
             NSApp.terminate(nil)
         }
@@ -120,6 +121,27 @@ enum SystemCapture {
         }
         .padding(20).background(GNToken.bgSurface.color)
         await render(view, size: NSSize(width: 412, height: 330), name: "67-code-hud", dark: dark, directory: directory)
+    }
+
+    /// A mock 1440 x 900 screen (menu bar on top, Dock at the bottom) with the pop-up where `CodeHUDPlacement` puts it by default.
+    private static func hudPlacement(dark: Bool, directory: String) async {
+        let screen = CGSize(width: 1440, height: 900)
+        let visible = CGRect(x: 0, y: 70, width: 1440, height: 805)
+        let hud = CodeHUDView(content: HUDContent(
+            kind: .code("482 913"), source: "GitHub, to Nodo", tint: AccountPalette.entries[8].tint, symbol: "arrow.triangle.branch"
+        ))
+        let size = NSHostingView(rootView: hud).fittingSize
+        let origin = CodeHUDPlacement.origin(visibleFrame: visible, size: size, position: .bottomCenter, offset: CodeHUDPlacement.defaultOffset)
+        let view = ZStack(alignment: .topLeading) {
+            GNToken.bgSurface.color
+            VStack(spacing: 0) {
+                Rectangle().fill(GNToken.bgRail.color).frame(height: 25)
+                Spacer()
+                Capsule().fill(GNToken.bgRaised.color).frame(width: 520, height: 54).padding(.bottom, 8)
+            }
+            hud.offset(x: origin.x, y: screen.height - origin.y - size.height)
+        }
+        await render(view, size: NSSize(width: screen.width, height: screen.height), name: "79-code-hud-bottom-center", dark: dark, directory: directory)
     }
 
     private static func render(_ view: some View, size: NSSize, name: String, dark: Bool, directory: String) async {

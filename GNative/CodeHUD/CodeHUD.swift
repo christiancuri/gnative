@@ -20,7 +20,8 @@ struct HUDContent: Equatable {
     var logoURL: URL?
 }
 
-/// The sign-in HUD: a 360 pt card at the top right of the screen, over other apps, without taking the focus. It leaves by itself.
+/// The sign-in HUD: a 360 pt card on the screen of the active window (bottom center by default, see `CodeHUDPosition`), over other
+/// apps, without taking the focus. It leaves by itself.
 @MainActor
 final class CodeHUDController {
     private var panel: NSPanel?
@@ -30,7 +31,10 @@ final class CodeHUDController {
     static let width: CGFloat = 360
 
     /// Shows the card; a new one replaces the one on screen. `action` runs when the button is clicked (the card closes after it).
-    func show(_ content: HUDContent, duration: Duration = .seconds(9), action: (@MainActor () -> Void)? = nil) {
+    func show(
+        _ content: HUDContent, position: CodeHUDPosition = .bottomCenter, offset: Double = CodeHUDPlacement.defaultOffset,
+        duration: Duration = .seconds(9), action: (@MainActor () -> Void)? = nil
+    ) {
         dismiss()
         onAction = action
         let view = CodeHUDView(content: content) { [weak self] in
@@ -51,9 +55,9 @@ final class CodeHUDController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.isFloatingPanel = true
-        if let screen = NSScreen.main {
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: frame.maxX - panel.frame.width - 16, y: frame.maxY - panel.frame.height - 12))
+        // `visibleFrame` leaves out the menu bar and the Dock; `main` is the screen of the window with the keyboard focus.
+        if let screen = NSApp.keyWindow?.screen ?? NSScreen.main {
+            panel.setFrameOrigin(CodeHUDPlacement.origin(visibleFrame: screen.visibleFrame, size: panel.frame.size, position: position, offset: offset))
         }
         panel.orderFrontRegardless()
         self.panel = panel

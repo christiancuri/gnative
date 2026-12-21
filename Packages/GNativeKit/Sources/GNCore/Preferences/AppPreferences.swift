@@ -69,8 +69,32 @@ public struct GeneralPreferences: Codable, Equatable, Sendable {
     public var hideDockIcon = false
     /// "Clear the clipboard 90 seconds after copying a code".
     public var clearClipboardAfterCode = false
+    /// Where the code pop-up appears, and how far from the top or bottom edge of the screen.
+    public var codeHUDPosition = CodeHUDPosition.bottomCenter
+    public var codeHUDOffset = CodeHUDPlacement.defaultOffset
 
     public init() {}
+
+    // Settings saved by an older version lack the newer keys: each falls back to its default instead of dropping the whole panel.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        defaultEmailReader = try values.decodeIfPresent(String.self, forKey: .defaultEmailReader)
+        groupIntoConversations = try values.decodeIfPresent(Bool.self, forKey: .groupIntoConversations) ?? groupIntoConversations
+        showDockBadge = try values.decodeIfPresent(Bool.self, forKey: .showDockBadge) ?? showDockBadge
+        showMenuBarItem = try values.decodeIfPresent(Bool.self, forKey: .showMenuBarItem) ?? showMenuBarItem
+        showUnreadCountInMenuBar = try values.decodeIfPresent(Bool.self, forKey: .showUnreadCountInMenuBar) ?? showUnreadCountInMenuBar
+        showLoginCodeHUD = try values.decodeIfPresent(Bool.self, forKey: .showLoginCodeHUD) ?? showLoginCodeHUD
+        copyLoginCodeAutomatically = try values.decodeIfPresent(Bool.self, forKey: .copyLoginCodeAutomatically) ?? copyLoginCodeAutomatically
+        composeFrom = try values.decodeIfPresent(ComposeFrom.self, forKey: .composeFrom) ?? composeFrom
+        fixedComposeAddress = try values.decodeIfPresent(String.self, forKey: .fixedComposeAddress)
+        deleteKey = try values.decodeIfPresent(DeleteKeyAction.self, forKey: .deleteKey) ?? deleteKey
+        playSoundEffects = try values.decodeIfPresent(Bool.self, forKey: .playSoundEffects) ?? playSoundEffects
+        softwareUpdates = try values.decodeIfPresent(UpdateChannel.self, forKey: .softwareUpdates) ?? softwareUpdates
+        hideDockIcon = try values.decodeIfPresent(Bool.self, forKey: .hideDockIcon) ?? hideDockIcon
+        clearClipboardAfterCode = try values.decodeIfPresent(Bool.self, forKey: .clearClipboardAfterCode) ?? clearClipboardAfterCode
+        codeHUDPosition = try values.decodeIfPresent(CodeHUDPosition.self, forKey: .codeHUDPosition) ?? codeHUDPosition
+        codeHUDOffset = try values.decodeIfPresent(Double.self, forKey: .codeHUDOffset) ?? codeHUDOffset
+    }
 }
 
 public struct AppearancePreferences: Codable, Equatable, Sendable {

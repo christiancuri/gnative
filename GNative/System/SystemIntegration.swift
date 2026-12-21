@@ -130,7 +130,7 @@ final class SystemIntegration {
         let general = preferences.app.general
         if general.copyLoginCodeAutomatically, case let .code(code) = arrival.kind { copy(code) }
         guard general.showLoginCodeHUD, !NSApp.isActive else { return }
-        hud.show(content(for: arrival)) { [weak self] in self?.activate(arrival) }
+        hud.show(content(for: arrival), position: general.codeHUDPosition, offset: general.codeHUDOffset) { [weak self] in self?.activate(arrival) }
     }
 
     func content(for arrival: LoginCodeArrival) -> HUDContent {
@@ -151,7 +151,8 @@ final class SystemIntegration {
             kind: .notice(title: "Sent late", text: "A scheduled message went out later than planned because your Mac was off or asleep."),
             source: name.isEmpty ? "gnative" : "gnative, to \(name)", tint: main.tintFor(account), symbol: "paperplane"
         )
-        hud.show(content)
+        let general = preferences.app.general
+        hud.show(content, position: general.codeHUDPosition, offset: general.codeHUDOffset)
     }
 
     /// Copies a code or opens a link (the HUD button, a row of the menu bar menu).
