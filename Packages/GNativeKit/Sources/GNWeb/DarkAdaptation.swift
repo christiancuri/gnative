@@ -54,7 +54,7 @@ enum DarkAdaptation {
         pattern: #"(?<![\w-])(background(?:-color)?|color|border(?:-[a-z]+)*|outline(?:-color)?)\s*:\s*[^;{}"]+"#, options: [.caseInsensitive]
     )
     private static let colourToken = try? NSRegularExpression(
-        pattern: #"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\b(?:[a-zA-Z]{3,})\b"#
+        pattern: #"#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?)\([^)]*\)|\b(?:[a-zA-Z]{3,})\b"#
     )
     private static let styleBlock = try? NSRegularExpression(
         pattern: "(<style\\b[^>]*>)(.*?)(</style\\s*>)", options: [.caseInsensitive, .dotMatchesLineSeparators]
@@ -154,22 +154,35 @@ enum DarkAdaptation {
         return HTMLAttributes.replace(colourToken, in: value) { token in mapColour(token, role: role, page: page) }
     }
 
-    /// nil keeps the token as written (not a colour, translucent, or a colour that needs no change).
+    /// nil keeps the token as written (not a colour, a background with alpha, or a colour that needs no change).
     private static func mapColour(_ token: String, role: Role, page: RGBColor) -> String? {
-        guard case .solid(let colour)? = CSSColorParser.parse(token) else { return nil }
+        switch CSSColorParser.parse(token) {
+        case .solid(let colour)?:
+            return mapSolid(colour, role: role, page: page)?.hex
+        case .translucent(let colour, let alpha)? where role == .text:
+            // Text like rgba(0, 0, 0, 0.87): the colour is adapted, the alpha stays.
+            guard let mapped = mapSolid(colour, role: role, page: page) else { return nil }
+            func byte(_ value: Double) -> Int { Int((value * 255).rounded()) }
+            return "rgba(\(byte(mapped.red)), \(byte(mapped.green)), \(byte(mapped.blue)), \(String(format: "%.2f", alpha)))"
+        default:
+            return nil
+        }
+    }
+
+    private static func mapSolid(_ colour: RGBColor, role: Role, page: RGBColor) -> RGBColor? {
         let lab = colour.oklab
         let chroma = colour.chroma
         switch role {
         case .background where lab.lightness > 0.6 && chroma < 0.1:
-            return colour.recoloured(lightness: 0.18 + (1 - lab.lightness) * 0.35, chromaScale: 0.5).hex
+            return colour.recoloured(lightness: 0.18 + (1 - lab.lightness) * 0.35, chromaScale: 0.5)
         case .text where lab.lightness < 0.6 && chroma < 0.08:
-            return colour.recoloured(lightness: 0.93 - lab.lightness * 0.33, chromaScale: 1).hex
+            return colour.recoloured(lightness: 0.93 - lab.lightness * 0.33, chromaScale: 1)
         case .border where lab.lightness > 0.6 && chroma < 0.1:
-            return colour.recoloured(lightness: 0.30 + (1 - lab.lightness) * 0.1, chromaScale: 0.5).hex
+            return colour.recoloured(lightness: 0.30 + (1 - lab.lightness) * 0.1, chromaScale: 0.5)
         case .text where lab.lightness >= 0.6 || chroma >= 0.08:
             // Saturated accents (links, brand text) keep hue and chroma; only the lightness moves, as needed to read on the page.
             guard RGBColor.contrast(colour, page) < 7 else { return nil }
-            return ContrastRepair.adjusted(colour, on: page, required: 7).hex
+            return ContrastRepair.adjusted(colour, on: page, required: 7)
         default:
             return nil
         }

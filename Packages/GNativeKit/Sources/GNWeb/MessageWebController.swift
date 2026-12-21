@@ -66,6 +66,10 @@ public final class MessageWebController: NSObject {
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.heightScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world)
         )
+        // The contrast safety net: reads the real cascade and fixes text that does not read (see MessageContrastScript).
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: MessageContrastScript.source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world)
+        )
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = false

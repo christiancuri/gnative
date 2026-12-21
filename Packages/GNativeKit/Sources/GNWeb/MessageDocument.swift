@@ -240,8 +240,9 @@ enum MessageStyle {
         let rule = paper ? "#d2d2d7" : appearance.ruleHex
         let code = paper ? "#f2f2f4" : appearance.codeBackgroundHex
         // No filter or overlay: a message is drawn at normal brightness, on the dark theme or on a light paper card.
+        let page = paper ? "#ffffff" : appearance.backgroundHex ?? (appearance.isDark ? "#16181D" : "#FFFFFF")
         return """
-        :root { color-scheme: \(paper ? "light" : appearance.isDark ? "dark" : "light"); }
+        :root { color-scheme: \(paper ? "light" : appearance.isDark ? "dark" : "light"); --gn-page-bg: \(page); }
         html { background: \(paper ? "#ffffff" : "transparent"); }
         body { margin: 0; padding: 0; background: transparent; color: \(text); \
         font: \(appearance.fontSize)px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; \

@@ -24,6 +24,14 @@ struct RGBColor: Equatable {
         return (high + 0.05) / (low + 0.05)
     }
 
+    /// This colour at the given alpha over an opaque backdrop.
+    func blended(alpha: Double, over backdrop: RGBColor) -> RGBColor {
+        RGBColor(
+            red: red * alpha + backdrop.red * (1 - alpha), green: green * alpha + backdrop.green * (1 - alpha),
+            blue: blue * alpha + backdrop.blue * (1 - alpha)
+        )
+    }
+
     /// The same hue and saturation at another HSL lightness.
     func withLightness(_ target: Double) -> RGBColor {
         let parts = hsl
@@ -52,7 +60,7 @@ struct RGBColor: Equatable {
         return (hue, saturation, lightness)
     }
 
-    private static func fromHSL(hue: Double, saturation: Double, lightness: Double) -> RGBColor {
+    static func fromHSL(hue: Double, saturation: Double, lightness: Double) -> RGBColor {
         let chroma = (1 - abs(2 * lightness - 1)) * saturation
         let sector = hue / 60
         let secondary = chroma * (1 - abs(sector.truncatingRemainder(dividingBy: 2) - 1))
@@ -75,7 +83,9 @@ enum ParsedColor: Equatable {
     case solid(RGBColor)
     /// transparent, inherit, currentcolor, none: the value of the parent shows through.
     case inherit
-    /// Translucent or not understood: the effective colour cannot be known.
+    /// A colour with alpha below 1: it mixes with what is behind it.
+    case translucent(RGBColor, Double)
+    /// Not understood (var(), color(), a keyword): the effective colour cannot be known.
     case unknown
 }
 
@@ -99,7 +109,8 @@ enum CSSColorParser {
         }
         if text.hasPrefix("#") { return parseHex(String(text.dropFirst())) }
         if text.hasPrefix("rgb") { return parseFunction(text) }
-        if text.hasPrefix("hsl") || text.hasPrefix("var(") || text.hasPrefix("color(") { return .unknown }
+        if text.hasPrefix("hsl") { return parseFunction(text) }
+        if text.hasPrefix("var(") || text.hasPrefix("color(") { return .unknown }
         if let hex = named[text] { return parseHex(hex) }
         return nil
     }
@@ -108,17 +119,16 @@ enum CSSColorParser {
         var hex = digits
         if hex.count == 3 || hex.count == 4 { hex = hex.map { "\($0)\($0)" }.joined() }
         guard hex.count == 6 || hex.count == 8, let value = UInt64(hex, radix: 16) else { return .unknown }
-        if hex.count == 8 {
-            guard value & 0xFF == 0xFF else { return .unknown }
-            return solid(value >> 8)
-        }
-        return solid(value)
+        if hex.count == 8 { return paint(color(value >> 8), alpha: Double(value & 0xFF) / 255) }
+        return .solid(color(value))
     }
 
-    private static func solid(_ value: UInt64) -> ParsedColor {
-        .solid(RGBColor(
-            red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255
-        ))
+    private static func color(_ value: UInt64) -> RGBColor {
+        RGBColor(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+
+    private static func paint(_ color: RGBColor, alpha: Double) -> ParsedColor {
+        alpha >= 1 ? .solid(color) : alpha <= 0 ? .inherit : .translucent(color, alpha)
     }
 
     private static func parseFunction(_ text: String) -> ParsedColor {
@@ -126,10 +136,9 @@ enum CSSColorParser {
         let inner = text[text.index(after: open)..<close]
         let parts = inner.split(whereSeparator: { ", /".contains($0) }).map(String.init)
         guard parts.count == 3 || parts.count == 4 else { return .unknown }
-        if parts.count == 4 {
-            let alpha = parts[3].hasSuffix("%") ? (Double(parts[3].dropLast()) ?? 0) / 100 : (Double(parts[3]) ?? 0)
-            guard alpha >= 1 else { return .unknown }
-        }
+        var alpha = 1.0
+        if parts.count == 4 { alpha = percentOrNumber(parts[3]) ?? 1 }
+        if text.hasPrefix("hsl") { return parseHSL(parts, alpha: alpha) }
         var channels: [Double] = []
         for part in parts.prefix(3) {
             if part.hasSuffix("%"), let value = Double(part.dropLast()) {
@@ -140,11 +149,24 @@ enum CSSColorParser {
                 return .unknown
             }
         }
-        return .solid(RGBColor(red: channels[0], green: channels[1], blue: channels[2]))
+        return paint(RGBColor(red: channels[0], green: channels[1], blue: channels[2]), alpha: alpha)
+    }
+
+    private static func percentOrNumber(_ part: String) -> Double? {
+        part.hasSuffix("%") ? Double(part.dropLast()).map { $0 / 100 } : Double(part)
+    }
+
+    private static func parseHSL(_ parts: [String], alpha: Double) -> ParsedColor {
+        let hueText = parts[0].replacingOccurrences(of: "deg", with: "")
+        guard let hue = Double(hueText), let saturation = percentOrNumber(parts[1]), let lightness = percentOrNumber(parts[2]) else {
+            return .unknown
+        }
+        let normalised = (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        return paint(RGBColor.fromHSL(hue: normalised, saturation: min(max(saturation, 0), 1), lightness: min(max(lightness, 0), 1)), alpha: alpha)
     }
 }
 
-/// How the repair sees one start tag.
+/// How one start tag looks to the repair.
 private struct TagFacts {
     var background: ParsedColor?
     var textColor: ParsedColor?
@@ -171,8 +193,8 @@ struct DesignSignals: Equatable {
 /// Makes the message's own text colours readable on the background they end up on. JavaScript is off in the message
 /// view, so this is a single static pass over the HTML: it tracks the effective background of each start tag the way
 /// the cascade would for inline styles and legacy attributes, and rewrites any text colour whose WCAG contrast is below
-/// 4.5 (3 for large or bold text), keeping the hue and moving the lightness. Rules in a style sheet are not rewritten;
-/// DesignSignals sends such messages to a light paper card instead.
+/// 4.5 (3 for large or bold text), keeping the hue and moving the lightness. Rules in a style sheet are not rewritten here;
+/// the runtime pass (MessageContrastScript) covers them once the real cascade is known.
 enum ContrastRepair {
     static let elementCap = 5000
     private static let voidTags: Set<String> = [
@@ -233,6 +255,8 @@ enum ContrastRepair {
         case .solid(let paint)?:
             background = paint
             if paint.luminance > 0.5, lightSurfaceTags.contains(name) { signals.lightBackgrounds += 1 }
+        case .translucent(let paint, let alpha)?:
+            background = parent.background.map { paint.blended(alpha: alpha, over: $0) }
         case .unknown?: background = nil
         default: break
         }
@@ -243,6 +267,9 @@ enum ContrastRepair {
         case .solid(let own)?:
             color = own
             signals.explicitColours += 1
+        case .translucent(let own, let alpha)?:
+            signals.explicitColours += 1
+            if let background { color = own.blended(alpha: alpha, over: background) } else { textIsKnown = false }
         case .unknown?: textIsKnown = false
         default: break
         }
@@ -323,18 +350,21 @@ enum ContrastRepair {
         return nil
     }
 
+    /// Sets the repaired colour inline with !important, so that a style sheet rule (even an important one) cannot win.
     private static func settingColor(_ color: RGBColor, in tag: String, name: String) -> String {
-        if let style = HTMLAttributes.value(of: "style", in: tag) {
-            let decoded = HTMLAttributes.decodeEntities(style)
-            var kept = decoded.split(separator: ";").map(String.init).filter { declaration in
+        var result = tag
+        if name == "font", HTMLAttributes.value(of: "color", in: result) != nil {
+            result = HTMLAttributes.setting("color", to: color.hex, in: result)
+        }
+        var kept: [String] = []
+        if let style = HTMLAttributes.value(of: "style", in: result) {
+            kept = HTMLAttributes.decodeEntities(style).split(separator: ";").map(String.init).filter { declaration in
                 guard let colon = declaration.firstIndex(of: ":") else { return true }
                 return declaration[..<colon].trimmingCharacters(in: .whitespaces).lowercased() != "color"
             }
-            kept.append("color:\(color.hex)")
-            return HTMLAttributes.setting("style", to: kept.joined(separator: ";"), in: tag)
         }
-        if name == "font", HTMLAttributes.value(of: "color", in: tag) != nil { return HTMLAttributes.setting("color", to: color.hex, in: tag) }
-        return HTMLAttributes.setting("style", to: "color:\(color.hex)", in: tag)
+        kept.append("color:\(color.hex) !important")
+        return HTMLAttributes.setting("style", to: kept.joined(separator: ";"), in: result)
     }
 
     private static func styleSheetSetsColours(_ html: String) -> Bool {
