@@ -3,6 +3,10 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.6
+
+- **Dark mode catches every hard-to-read email**: after a message renders, gnative checks the colours the text actually ended up with and lightens anything too dark for its background, including colours set with transparency, CSS classes or variables. Message scripts stay off, and the check runs isolated from the email.
+
 ## 0.3.5
 
 - **True dark mode for emails**: light emails are adapted to dark the way Gmail's mobile app does it (dark backgrounds, light text, brand colors kept, images untouched). Emails that are already dark show as designed. "Always light" is still available in Settings › Reading & Privacy.
