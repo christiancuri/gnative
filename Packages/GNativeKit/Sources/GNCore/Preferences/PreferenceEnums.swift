@@ -27,6 +27,9 @@ public enum ConversationOrder: String, Codable, CaseIterable, Sendable { case ol
 
 public enum AttachmentOpener: String, Codable, CaseIterable, Sendable { case internalFolder, downloadsFolder }
 
+/// Settings › Reading & Privacy › "Message appearance in Dark Mode". Automatic puts heavily designed mail on a light card.
+public enum MessageDarkMode: String, Codable, CaseIterable, Sendable { case automatic, alwaysLight, matchApp }
+
 public enum MarkReadPolicy: String, Codable, CaseIterable, Sendable { case immediately, afterDelay, manually, onlyInWindow }
 
 public enum DeleteKeyAction: String, Codable, CaseIterable, Sendable {

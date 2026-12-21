@@ -45,6 +45,16 @@ extension AttachmentOpener {
     var settingsTitle: String { self == .internalFolder ? "Internal Folder (like Apple Mail)" : "Downloads Folder" }
 }
 
+extension MessageDarkMode {
+    var settingsTitle: String {
+        switch self {
+        case .automatic: "Automatic"
+        case .alwaysLight: "Always light"
+        case .matchApp: "Match app theme"
+        }
+    }
+}
+
 extension MarkReadPolicy {
     var settingsTitle: String {
         switch self {

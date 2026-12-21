@@ -50,7 +50,7 @@ final class MainWindowModel {
     /// The AI behind quick replies and summaries (`nil` with the fixtures).
     @ObservationIgnored var assistant: LiveAIComposeService?
     /// Settings › Appearance and Shortcuts, applied at once.
-    var darkMessageBackgrounds = true
+    var messageDarkMode = MessageDarkMode.automatic
     var messageZoom: CGFloat = 1
     var shortcutSet: ShortcutSet = .gnative
     /// The reader showing the open conversation (menu commands act on it).

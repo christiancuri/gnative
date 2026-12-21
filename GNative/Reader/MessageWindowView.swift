@@ -38,7 +38,7 @@ struct MessageWindowView: View {
         .frame(minWidth: 560, minHeight: 480)
         .background(GNToken.bgSurface.color)
         .ignoresSafeArea()
-        .onChange(of: model.darkMessageBackgrounds, initial: true) { _, value in conversation.darkBackgrounds = value }
+        .onChange(of: model.messageDarkMode, initial: true) { _, value in conversation.darkMode = value }
         .onChange(of: model.messageZoom, initial: true) { _, value in conversation.baseZoom = value }
         .task {
             if model.accounts.isEmpty { await model.loadAll() }

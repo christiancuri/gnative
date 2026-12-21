@@ -1,11 +1,14 @@
 import Foundation
+import GNCore
 
 /// Colours and mode the message document is drawn with. Hex strings (`#RRGGBB`) so GNWeb does not depend on the
 /// design package; the app passes the GNDesign tokens.
 public struct MessageAppearance: Sendable, Hashable {
     public var isDark: Bool
-    /// "Use dark backgrounds for messages": in dark mode the body follows the dark theme; off keeps a light "paper".
-    public var darkBackgrounds: Bool
+    /// "Message appearance in Dark Mode": automatic picks the dark theme or a light "paper" card per message.
+    public var darkMode: MessageDarkMode
+    /// The colour behind the message in the app (where the message sets no background); defaults per theme.
+    public var backgroundHex: String?
     public var textHex: String
     public var secondaryTextHex: String
     public var linkHex: String
@@ -14,11 +17,12 @@ public struct MessageAppearance: Sendable, Hashable {
     public var fontSize: Int
 
     public init(
-        isDark: Bool, darkBackgrounds: Bool = true, textHex: String, secondaryTextHex: String, linkHex: String,
-        ruleHex: String, codeBackgroundHex: String, fontSize: Int = 14
+        isDark: Bool, darkMode: MessageDarkMode = .automatic, backgroundHex: String? = nil, textHex: String, secondaryTextHex: String,
+        linkHex: String, ruleHex: String, codeBackgroundHex: String, fontSize: Int = 14
     ) {
         self.isDark = isDark
-        self.darkBackgrounds = darkBackgrounds
+        self.darkMode = darkMode
+        self.backgroundHex = backgroundHex
         self.textHex = textHex
         self.secondaryTextHex = secondaryTextHex
         self.linkHex = linkHex
@@ -49,10 +53,13 @@ public struct RemoteContentReport: Sendable, Equatable {
 public struct MessageDocument: Sendable, Equatable {
     public var html: String
     public var report: RemoteContentReport
+    /// The message is drawn on a light paper card in the dark theme (the reader offers "View in Dark").
+    public var usesPaper: Bool
 
-    public init(html: String, report: RemoteContentReport) {
+    public init(html: String, report: RemoteContentReport, usesPaper: Bool = false) {
         self.html = html
         self.report = report
+        self.usesPaper = usesPaper
     }
 
     /// - Parameters:
@@ -67,7 +74,7 @@ public struct MessageDocument: Sendable, Equatable {
         appearance: MessageAppearance,
         preventTracking: Bool = true
     ) -> MessageDocument {
-        var body = html.map(HTMLCleaner.clean) ?? HTMLCleaner.plainTextToHTML(plainText)
+        var body = html.map { HTMLCleaner.clean(BodyHoist.hoist($0)) } ?? HTMLCleaner.plainTextToHTML(plainText)
         body = CidRewriter.rewrite(body) { id in
             inlineContentIDs.contains(id) ? GNScheme.cidURL(generation: generation, index: index, contentID: id) : nil
         }
@@ -79,13 +86,14 @@ public struct MessageDocument: Sendable, Equatable {
             report.remoteImageCount += report.blockedTrackers.count
             report.blockedTrackers = []
         }
-        let styled = MessageStyle.css(for: appearance, ownColours: html.map(RemoteContentScanner.hasOwnColours) ?? false)
+        let theme = html == nil ? MessageTheme(appearance: appearance, designed: false) : MessageTheme.choose(&body, appearance: appearance)
+        let styled = MessageStyle.css(for: appearance, paper: theme.paper)
         let document = """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\
         <meta name="color-scheme" content="\(appearance.isDark ? "dark" : "light")"><style>\(styled)</style></head>\
         <body><div class="gn-body">\(body)</div></body></html>
         """
-        return MessageDocument(html: document, report: report)
+        return MessageDocument(html: document, report: report, usesPaper: theme.paper)
     }
 }
 
@@ -169,34 +177,80 @@ enum RemoteContentScanner {
         return RemoteContentReport(remoteImageCount: images, blockedTrackers: trackers)
     }
 
-    /// Does the message set its own colours (so a dark theme needs help)?
-    static func hasOwnColours(_ html: String) -> Bool {
-        let lower = html.lowercased()
-        return ["bgcolor", "background", "color:", "color=", "<font"].contains { lower.contains($0) }
+}
+
+/// Moves the colours of the body tag (bgcolor, text, style) to a div, because the clean-up drops the body tag.
+enum BodyHoist {
+    private static let closing = try? NSRegularExpression(pattern: #"</body\s*>"#, options: [.caseInsensitive])
+
+    static func hoist(_ html: String) -> String {
+        var hoisted = false
+        let result = HTMLAttributes.replaceTags(named: "body", in: html) { tag in
+            var declarations: [String] = []
+            if let style = HTMLAttributes.value(of: "style", in: tag) { declarations.append(style) }
+            if let background = HTMLAttributes.value(of: "bgcolor", in: tag) { declarations.append("background-color:\(background)") }
+            if let text = HTMLAttributes.value(of: "text", in: tag) { declarations.append("color:\(text)") }
+            guard !declarations.isEmpty else { return nil }
+            hoisted = true
+            let style = declarations.joined(separator: ";").replacingOccurrences(of: "\"", with: "&quot;")
+            return "<div style=\"\(style)\">"
+        }
+        guard hoisted, let closing else { return result }
+        return closing.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "</div>")
+    }
+}
+
+/// How one message is drawn in the current theme.
+struct MessageTheme {
+    /// A light card at normal brightness instead of the app's dark background.
+    var paper: Bool
+
+    init(appearance: MessageAppearance, designed: Bool) {
+        switch appearance.darkMode {
+        case .alwaysLight: paper = appearance.isDark
+        case .automatic: paper = appearance.isDark && designed
+        case .matchApp: paper = false
+        }
+    }
+
+    static let paperText = "#1d1d1f"
+
+    /// Repairs the contrast of `body` for the theme it ends up on and decides that theme.
+    static func choose(_ body: inout String, appearance: MessageAppearance) -> MessageTheme {
+        let fallbackBackground = appearance.isDark ? "#16181D" : "#FFFFFF"
+        let pageText = color(appearance.textHex)
+        let probe = ContrastRepair.repair(body, pageBackground: color(appearance.backgroundHex ?? fallbackBackground), pageText: pageText)
+        let theme = MessageTheme(appearance: appearance, designed: probe.signals.isHeavilyDesigned)
+        if theme.paper {
+            body = ContrastRepair.repair(body, pageBackground: color("#FFFFFF"), pageText: color(paperText)).html
+        } else {
+            body = probe.html
+        }
+        return theme
+    }
+
+    private static func color(_ hex: String) -> RGBColor {
+        if case .solid(let value)? = CSSColorParser.parse(hex) { return value }
+        return RGBColor(red: 0, green: 0, blue: 0)
     }
 }
 
 enum MessageStyle {
-    static func css(for appearance: MessageAppearance, ownColours: Bool) -> String {
-        let paper = appearance.isDark && !appearance.darkBackgrounds
-        let dark = appearance.isDark && appearance.darkBackgrounds
-        let text = paper ? "#1d1d1f" : appearance.textHex
+    static func css(for appearance: MessageAppearance, paper: Bool) -> String {
+        let text = paper ? MessageTheme.paperText : appearance.textHex
         let secondary = paper ? "#6e6e73" : appearance.secondaryTextHex
         let link = paper ? "#0a64d6" : appearance.linkHex
         let rule = paper ? "#d2d2d7" : appearance.ruleHex
         let code = paper ? "#f2f2f4" : appearance.codeBackgroundHex
-        // Mail that sets its own colours (white background, black text) gets a soft inversion in the dark theme;
-        // images are inverted back. Mail without colours just follows the theme.
-        let invert = dark && ownColours
+        // No filter or overlay: a message is drawn at normal brightness, on the dark theme or on a light paper card.
         return """
         :root { color-scheme: \(paper ? "light" : appearance.isDark ? "dark" : "light"); }
         html { background: \(paper ? "#ffffff" : "transparent"); }
         body { margin: 0; padding: 0; background: transparent; color: \(text); \
         font: \(appearance.fontSize)px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; \
         -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; }
-        .gn-body { display: flow-root; \(paper ? "background: #ffffff; padding: 12px 14px; border-radius: 8px;" : "") \
-        \(invert ? "filter: invert(0.92) hue-rotate(180deg);" : "") }
-        .gn-body img, .gn-body video { max-width: 100%; height: auto; \(invert ? "filter: invert(1) hue-rotate(180deg);" : "") }
+        .gn-body { display: flow-root; \(paper ? "background: #ffffff; padding: 12px 14px; border-radius: 8px;" : "") }
+        .gn-body img, .gn-body video { max-width: 100%; height: auto; }
         .gn-body table { max-width: 100%; }
         a { color: \(link); text-decoration: none; } a:hover { text-decoration: underline; }
         blockquote { margin: 8px 0; padding: 0 0 0 12px; border-left: 2px solid \(rule); color: \(secondary); }

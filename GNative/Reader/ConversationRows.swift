@@ -342,6 +342,9 @@ struct MessageCard: View {
             Button("Mark Unread from Here") { send { .markUnreadFromHere($0, messageID: message.id) } }
             Button("Show Original") { send { .showOriginal($0, messageID: message.id) } }
             Button("Print Message") { send { .printMessage($0, messageID: message.id) } }
+            if message.html != nil {
+                Button(model.isOnPaper(message.id) ? "View in Dark" : "View in Light") { model.toggleLook(for: message.id) }
+            }
             Button("Download Attachments") { send { .downloadAttachments($0, messageID: message.id) } }
                 .disabled(message.attachments.isEmpty)
             Divider()

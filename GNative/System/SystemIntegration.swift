@@ -317,7 +317,7 @@ final class SystemIntegration {
             conversation.showEarlier = true
             conversation.open = Set(content.messages.map(\.id))
         }
-        center.register(.lightBackground, enabled: hasConversation) { [main] in main.activeConversation?.darkBackgrounds.toggle() }
+        center.register(.lightBackground, enabled: hasConversation) { [main] in main.activeConversation?.toggleLightBackground() }
     }
 
     private func registerWindowCommands() {

@@ -28,13 +28,13 @@ struct MessageBodyView: View {
         var id: String
         var remote: RemoteContent
         var dark: Bool
-        var darkBackgrounds: Bool
+        var darkMode: MessageDarkMode
         var quote: Bool
     }
 
     private var loadKey: LoadKey {
         LoadKey(
-            id: message.id, remote: model.remoteContent(for: message.id), dark: scheme == .dark, darkBackgrounds: model.darkBackgrounds,
+            id: message.id, remote: model.remoteContent(for: message.id), dark: scheme == .dark, darkMode: model.darkMode(for: message.id),
             quote: model.quoteOpen.contains(message.id)
         )
     }
@@ -72,7 +72,8 @@ struct MessageBodyView: View {
     private var appearance: MessageAppearance {
         MessageAppearance(
             isDark: scheme == .dark,
-            darkBackgrounds: model.darkBackgrounds,
+            darkMode: model.darkMode(for: message.id),
+            backgroundHex: GNToken.bgSurface.hex(for: scheme),
             textHex: GNToken.text.hex(for: scheme),
             secondaryTextHex: GNToken.text2.hex(for: scheme),
             linkHex: GNToken.accN.hex(for: scheme),
@@ -94,6 +95,7 @@ struct MessageBodyView: View {
             preventTracking: model.readingPreferences().preventTracking
         )
         report = document.report
+        model.setPaper(document.usesPaper, for: message.id)
         await controller.load(ServedMessage(generation: 1, index: index, document: document, inline: message.inline, remote: key.remote))
     }
 }

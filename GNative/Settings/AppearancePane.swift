@@ -24,9 +24,7 @@ struct AppearancePane: View {
                             title: "Keep sidebar dark",
                             hint: "The sidebar stays dark even when the app is light.",
                             isOn: model.binding(\.appearance.keepSidebarDark)
-                        )
-                        SwitchRow(title: "Use dark backgrounds for messages", isOn: model.binding(\.appearance.useDarkBackgroundsForMessages))
-                    }
+                        )                    }
                 }
             }
         }

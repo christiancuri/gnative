@@ -74,8 +74,28 @@ final class ConversationViewModel {
     /// Settings › Appearance › Text Size, multiplied by the user's own zoom (⌘+ / ⌘−).
     var baseZoom: CGFloat = 1
     var zoom: CGFloat { userZoom * baseZoom }
-    /// "Use dark backgrounds for messages" (Settings, SW-60, owns the control).
-    var darkBackgrounds: Bool = UserDefaults.standard.object(forKey: "gn.pref.dark-message-backgrounds") as? Bool ?? true
+    /// Settings › Reading & Privacy › "Message appearance in Dark Mode" (the host sets it).
+    var darkMode: MessageDarkMode = .automatic
+    /// "View in Light" / "View in Dark" per message, for as long as the conversation is open (not persisted).
+    private(set) var lookOverrides: [String: MessageDarkMode] = [:]
+    /// Messages that are on a light paper card in the dark theme right now (the body view reports it).
+    private(set) var paperMessages: Set<String> = []
+
+    func darkMode(for messageID: String) -> MessageDarkMode { lookOverrides[messageID] ?? darkMode }
+    func isOnPaper(_ messageID: String) -> Bool { paperMessages.contains(messageID) }
+    func setPaper(_ paper: Bool, for messageID: String) {
+        if paper { paperMessages.insert(messageID) } else { paperMessages.remove(messageID) }
+    }
+
+    /// ⋯ › View in Light / View in Dark: flips what the message shows now.
+    func toggleLook(for messageID: String) {
+        lookOverrides[messageID] = isOnPaper(messageID) ? .matchApp : .alwaysLight
+    }
+
+    /// View › Show with Light Background: flips every open message.
+    func toggleLightBackground() {
+        for id in content?.messages.map(\.id) ?? [] where open.contains(id) { toggleLook(for: id) }
+    }
     /// The last intent sent to the app (also what previews and captures read).
     private(set) var lastIntent: ConversationIntent?
 

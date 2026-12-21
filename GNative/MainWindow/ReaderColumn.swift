@@ -42,7 +42,7 @@ struct ReaderColumn: View {
         }
         .background(GNToken.bgSurface.color)
         .onAppear { connect() }
-        .onChange(of: model.darkMessageBackgrounds, initial: true) { _, value in conversation.darkBackgrounds = value }
+        .onChange(of: model.messageDarkMode, initial: true) { _, value in conversation.darkMode = value }
         .onChange(of: model.messageZoom, initial: true) { _, value in conversation.baseZoom = value }
         .onChange(of: model.isOffline, initial: true) { _, offline in conversation.isOffline = offline }
     }

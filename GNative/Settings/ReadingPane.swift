@@ -21,6 +21,16 @@ struct ReadingPane: View {
                     PopupRow(title: "Open Attachments In", selection: model.binding(\.reading.openAttachmentsIn), label: \.settingsTitle)
                 }
             }
+            SettingsGroup(title: "Appearance") {
+                GNSettingsCard {
+                    PopupRow(
+                        title: "Message appearance in Dark Mode",
+                        hint: "Automatic keeps plain mail on the dark theme and puts heavily designed mail on a light card.",
+                        selection: model.binding(\.reading.messageDarkMode),
+                        label: \.settingsTitle
+                    )
+                }
+            }
             SettingsGroup(title: "Remote Content and Trackers") {
                 GNSettingsCard {
                     marked(2, SwitchRow(

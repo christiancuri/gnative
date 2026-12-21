@@ -11,6 +11,7 @@ struct GNativeApp: App {
         #if DEBUG
         MainWindowCapture.runIfRequested()
         ReaderCapture.runIfRequested()
+        ContrastCapture.runIfRequested()
         ComposerCapture.runIfRequested()
         NoAccountsCapture.runIfRequested()
         ParityCapture.runIfRequested()

@@ -54,20 +54,6 @@ struct MessageDocumentTests {
         #expect(build("<p>hi</p>").report.isEmpty)
     }
 
-    @Test func darkThemeFollowsThePreferenceForBackgrounds() {
-        let withColours = "<table bgcolor=\"#ffffff\"><tr><td style=\"color:#000\">x</td></tr></table>"
-        #expect(build(withColours).html.contains("invert(0.92)"))
-        #expect(!build("<p>plain</p>").html.contains("invert(0.92)"))
-        var paper = dark
-        paper.darkBackgrounds = false
-        let light = build(withColours, appearance: paper).html
-        #expect(!light.contains("invert(0.92)"))
-        #expect(light.contains("background: #ffffff"))
-        var lightMode = dark
-        lightMode.isDark = false
-        #expect(!build(withColours, appearance: lightMode).html.contains("invert(0.92)"))
-    }
-
     @Test func documentUses14pxWithOneAndAHalfLineHeight() {
         #expect(build("<p>x</p>").html.contains("14px/1.5"))
     }

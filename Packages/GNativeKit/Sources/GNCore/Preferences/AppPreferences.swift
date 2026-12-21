@@ -115,6 +115,8 @@ public struct ReadingPreferences: Codable, Equatable, Sendable {
     public var showTrackerCount = true
     /// "Show sender logos": a company's logo next to its mail (looked up on the sender's own domain).
     public var showSenderLogos = true
+    /// "Message appearance in Dark Mode".
+    public var messageDarkMode = MessageDarkMode.automatic
 
     public init() {}
 }

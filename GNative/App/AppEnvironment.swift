@@ -51,7 +51,7 @@ final class AppEnvironment {
         main.nextSelection = app.list.nextSelection
         main.swipes = app.list
         main.applyReading(app.reading)
-        main.darkMessageBackgrounds = app.appearance.useDarkBackgroundsForMessages
+        main.messageDarkMode = app.reading.messageDarkMode
         main.messageZoom = LivePreferences.zoom(for: app.appearance.textSize)
         main.shortcutSet = app.shortcuts.set
         composer.undoSeconds = app.writing.undoSend.seconds
