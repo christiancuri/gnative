@@ -44,6 +44,11 @@ public struct PreferencesStorage: Sendable {
         return all
     }
 
+    /// Just the Reading panel (cheap enough to read per message).
+    public func loadReading() -> ReadingPreferences {
+        read("reading", default: ReadingPreferences())
+    }
+
     /// Writes only the panels that differ from `old` and returns which ones.
     @discardableResult
     public func saveApp(_ new: AppPreferences, replacing old: AppPreferences?) -> [PreferenceChange] {

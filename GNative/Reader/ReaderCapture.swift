@@ -55,7 +55,7 @@ enum ReaderCapture {
                 }
             },
             Scenario(name: "images-blocked", size: CGSize(width: 1440, height: 900)) {
-                await mainWindow(key: ThreadKey(accountID: FixtureDataSource.atelier, threadID: "a-logo"), scope: .account(FixtureDataSource.atelier))
+                await mainWindow(key: ThreadKey(accountID: FixtureDataSource.atelier, threadID: "a-spam"), scope: .account(FixtureDataSource.atelier))
             },
             Scenario(name: "error", size: CGSize(width: 1440, height: 900)) {
                 await mainWindow(key: personalViewing, failing: ["p-viewing"])

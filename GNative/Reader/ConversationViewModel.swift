@@ -205,10 +205,18 @@ final class ConversationViewModel {
         }
     }
 
+    /// Settings › Reading, read when a message is shown so a change applies to the next one. Hosts and tests may replace it.
+    var readingPreferences: @MainActor () -> ReadingPreferences = { PreferencesStorage().loadReading() }
+
+    /// Remote images load unless the thread is in Spam or the user prevents them everywhere; "Load images" and trusted
+    /// senders override either block.
     func remoteContent(for id: String) -> RemoteContent {
         if imagesLoaded.contains(id) { return .imagesAllowed }
         if let sender = message(id)?.sender.email.lowercased(), trustedSenders.contains(sender) { return .imagesAllowed }
-        return .blocked
+        guard let content else { return .blocked }
+        return RemoteContentPolicy.mode(
+            labelIDs: content.labelIDs, mailbox: content.mailbox, preventRemoteImages: readingPreferences().preventRemoteImages
+        )
     }
 
     // MARK: Quotes, AI

@@ -147,6 +147,7 @@ enum FixtureData {
     private static func atelierItems() -> [Item] {
         [
             item("a-logo", "Joana Prado", "Re: Logo round 2", "Option B, can the mark sit tighter?", at(0, 7, 58)).count(2).unread().attach().labels("logos"),
+            item("a-spam", "Prize Desk", "You may already have won", "", at(1, 3, 3)).boxes(.spam).labels("SPAM").auto(),
             item("a-stripe", "Stripe", "Payout of R$ 6.400,00 is on its way", "Arrives Dec 22", at(1, 9, 40)).auto().labels("invoices"),
             item("a-invoice", "Joana Prado", "Invoice #031 paid", "Sent via Pix this morning, thanks!", at(2, 16, 30)).labels("invoices"),
             item("a-scheduled", "To Joana Prado", "Invoice #032", "", at(0, 6, 0)).boxes(.sent).labels("invoices").scheduled(at(-1, 8, 0)),

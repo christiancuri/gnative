@@ -23,7 +23,10 @@ struct ReadingPane: View {
             }
             SettingsGroup(title: "Remote Content and Trackers") {
                 GNSettingsCard {
-                    marked(2, SwitchRow(title: "Prevent remote images from loading automatically", isOn: model.binding(\.reading.preventRemoteImages)))
+                    marked(2, SwitchRow(
+                        title: "Prevent remote images from loading automatically",
+                        hint: "Images load by default. Messages in Spam always block them; turn this on to block them everywhere.",
+                        isOn: model.binding(\.reading.preventRemoteImages)))
                     SwitchRow(
                         title: "Prevent tracking when viewing messages",
                         hint: "Blocks common trackers that may notify the sender when you view their message.",

@@ -1,10 +1,28 @@
 import Foundation
+import GNCore
 
 /// Whether the message may load remote content.
 public enum RemoteContent: Sendable, Hashable {
     case blocked
     /// "Load images": only remote images (still minus the known trackers).
     case imagesAllowed
+}
+
+/// Which remote-content mode a message starts in. Remote images load everywhere except in Spam; the user can turn
+/// that off ("Prevent remote images from loading automatically") to block them in every mailbox.
+public enum RemoteContentPolicy {
+    /// - Parameters:
+    ///   - labelIDs: The Gmail label ids of the thread (`SPAM` marks Spam).
+    ///   - mailbox: The mailbox name the reader shows, a fallback when the label ids are not known.
+    ///   - preventRemoteImages: The Reading preference; on means blocked everywhere.
+    public static func mode(labelIDs: Set<String>, mailbox: String? = nil, preventRemoteImages: Bool) -> RemoteContent {
+        if preventRemoteImages || isSpam(labelIDs: labelIDs, mailbox: mailbox) { return .blocked }
+        return .imagesAllowed
+    }
+
+    public static func isSpam(labelIDs: Set<String>, mailbox: String? = nil) -> Bool {
+        labelIDs.contains(SystemLabel.spam) || mailbox == "Spam"
+    }
 }
 
 /// Security headers of the responses of the `x-gn` scheme. Pure functions.

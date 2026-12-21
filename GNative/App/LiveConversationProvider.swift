@@ -43,7 +43,7 @@ struct LiveConversationProvider: ConversationProviding {
             .map { ConversationChip(id: $0.id, title: $0.name, colorHex: $0.colorBackground) }
         return ConversationContent(
             key: key, subject: thread?.subject ?? stored.last?.subject ?? "", accountName: account.name,
-            mailbox: Self.mailboxName(labelIDs), labels: chips, messages: messages, snoozedUntil: snooze?.until,
+            mailbox: Self.mailboxName(labelIDs), labelIDs: labelIDs, labels: chips, messages: messages, snoozedUntil: snooze?.until,
             meName: account.name, meEmail: account.email
         )
     }

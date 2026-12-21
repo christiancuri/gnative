@@ -143,6 +143,8 @@ public struct ConversationContent: Hashable, Sendable {
     public var subject: String
     public var accountName: String
     public var mailbox: String
+    /// Gmail label ids of the thread (`SPAM` decides whether remote images load). Empty when the provider does not know them.
+    public var labelIDs: Set<String>
     public var labels: [ConversationChip]
     public var messages: [ConversationMessage]
     public var snoozedUntil: Date?
@@ -153,14 +155,15 @@ public struct ConversationContent: Hashable, Sendable {
     public var meEmail: String
 
     public init(
-        key: ThreadKey, subject: String, accountName: String, mailbox: String = "Inbox", labels: [ConversationChip] = [],
-        messages: [ConversationMessage], snoozedUntil: Date? = nil, suggestions: [String] = [],
+        key: ThreadKey, subject: String, accountName: String, mailbox: String = "Inbox", labelIDs: Set<String> = [],
+        labels: [ConversationChip] = [], messages: [ConversationMessage], snoozedUntil: Date? = nil, suggestions: [String] = [],
         meName: String = "", meEmail: String = ""
     ) {
         self.key = key
         self.subject = subject
         self.accountName = accountName
         self.mailbox = mailbox
+        self.labelIDs = labelIDs
         self.labels = labels
         self.messages = messages
         self.snoozedUntil = snoozedUntil

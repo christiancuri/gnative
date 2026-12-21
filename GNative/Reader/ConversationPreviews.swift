@@ -53,10 +53,10 @@ private struct ConversationPreview: View {
     ConversationPreview(account: FixtureDataSource.nodo, thread: "n-incident", scheme: .light, variant: .replying, tint: AccountPalette.entries[9].tint)
 }
 #Preview("Remote images blocked · dark") {
-    ConversationPreview(account: FixtureDataSource.atelier, thread: "a-logo", scheme: .dark, tint: AccountPalette.entries[3].tint)
+    ConversationPreview(account: FixtureDataSource.atelier, thread: "a-spam", scheme: .dark, tint: AccountPalette.entries[3].tint)
 }
 #Preview("Remote images blocked · light") {
-    ConversationPreview(account: FixtureDataSource.atelier, thread: "a-logo", scheme: .light, tint: AccountPalette.entries[3].tint)
+    ConversationPreview(account: FixtureDataSource.atelier, thread: "a-spam", scheme: .light, tint: AccountPalette.entries[3].tint)
 }
 #Preview("Reply failed · dark") {
     ConversationPreview(account: FixtureDataSource.nodo, thread: "n-contract", scheme: .dark, variant: .replyFailed, tint: AccountPalette.entries[9].tint)

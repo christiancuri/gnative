@@ -46,6 +46,7 @@ enum FixtureConversations {
         case "n-incident": incident(key)
         case "n-contract": contract(key)
         case "a-logo": logo(key)
+        case "a-spam": spam(key)
         default: synthesized(key)
         }
     }
@@ -171,7 +172,7 @@ enum FixtureConversations {
         )
     }
 
-    /// A newsletter-like message with an inline (cid) logo, a remote hero image and a tracking pixel: the blocked-images case.
+    /// A newsletter-like message with an inline (cid) logo, a remote hero image and a tracking pixel: remote images load, the pixel stays blocked.
     private static func logo(_ key: ThreadKey) -> ConversationContent {
         let lia = me[FixtureDataSource.atelier] ?? joana
         let html = """
@@ -200,6 +201,24 @@ enum FixtureConversations {
             key: key, subject: "Re: Logo round 2", accountName: "Atelier",
             labels: [ConversationChip(id: "logos", title: "Logos", colorHex: "#E8CF3A")], messages: messages,
             suggestions: ["Will do, thanks.", "Can we talk tomorrow?"], meName: lia.name, meEmail: lia.email
+        )
+    }
+
+    /// A fictitious Spam thread with a remote image and a tracking pixel: remote content stays blocked here.
+    private static func spam(_ key: ThreadKey) -> ConversationContent {
+        let lia = me[key.accountID] ?? joana
+        let sender = ConversationParticipant(name: "Prize Desk", email: "desk@prizes.example")
+        let html = """
+        <div style="max-width:560px"><p>Congratulations, Lia!</p><p>Open the picture below to see your fictional reward.</p>\
+        <p><img src="https://assets.prizes.example/reward.png" width="560" alt="Reward"></p>\
+        <img src="https://news.prizes.list-manage.com/track/open.php?u=2" width="1" height="1" alt=""></div>
+        """
+        let message = ConversationMessage(
+            id: "sp1", sender: sender, to: [lia], date: at(1, 3, 3), html: html, plainText: "Congratulations, Lia!", snippet: "Congratulations, Lia!"
+        )
+        return ConversationContent(
+            key: key, subject: "You may already have won", accountName: "Atelier", mailbox: "Spam", labelIDs: [SystemLabel.spam],
+            messages: [message], suggestions: [], meName: lia.name, meEmail: lia.email
         )
     }
 
