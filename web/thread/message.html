@@ -1,0 +1,27 @@
+<article class="gn-message" id="gn-m-{{INDEX}}" data-index="{{INDEX}}" data-state="{{STATE}}" data-frame-src="{{FRAME_URL}}" data-remote-content="{{REMOTE}}"{{GROUPED}}>
+  <div class="gn-mhead" role="button" tabindex="0" aria-expanded="{{EXPANDED}}">
+    <div class="gn-avatar gn-av-{{AVATAR}}" aria-hidden="true">{{INITIAL}}</div>
+    <div class="gn-mtext">
+      <div class="gn-sender" data-email="{{FROM_EMAIL}}"><span class="gn-name">{{NAME}}</span>{{ADDRESS}}</div>
+      <div class="gn-recipients">{{RECIPIENTS}}</div>
+      <div class="gn-snippet">{{SNIPPET}}</div>
+      {{ATTACHMENTS}}
+    </div>
+    <div class="gn-mmeta">
+      <time class="gn-date">{{CLIP}}{{DATE}}</time>
+      <div class="gn-actions">
+        <button class="gn-action{{STAR_CLASS}}" type="button" data-action="star" aria-label="Star"><svg class="gn-icon"><use href="#gn-i-star"/></svg></button>
+        <button class="gn-action" type="button" data-action="{{REPLY_ACTION}}" aria-label="{{REPLY_LABEL}}"><span class="gn-sf" data-sf="{{REPLY_ACTION}}"></span></button>
+        <button class="gn-action" type="button" data-action="more" aria-label="More"><svg class="gn-icon"><use href="#gn-i-more"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <div class="gn-hoverbar" role="toolbar" aria-label="Reply">
+    <button class="gn-hover-action" type="button" data-reply="reply" aria-label="Reply" title="Reply"><span class="gn-sf" data-sf="reply"></span></button>
+    <button class="gn-hover-action" type="button" data-reply="reply-all" aria-label="Reply All" title="Reply All"><span class="gn-sf" data-sf="reply-all"></span></button>
+    <button class="gn-hover-action" type="button" data-reply="forward" aria-label="Forward" title="Forward"><span class="gn-sf" data-sf="forward"></span></button>
+  </div>
+  <div class="gn-banners">{{BANNERS}}</div>
+  <div class="gn-xbanners"></div>
+  <div class="gn-mbody"></div>
+</article>

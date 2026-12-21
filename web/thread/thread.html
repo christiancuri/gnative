@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="{{LANG}}" data-gn-generation="{{GENERATION}}" data-gn-revision="{{REVISION}}" data-remote="{{REMOTE_STATE}}">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="{{CSS_URL}}">
+</head>
+<body>
+<svg class="gn-sprite" aria-hidden="true" focusable="false">
+  <symbol id="gn-i-star" viewBox="0 0 16 16"><path d="M8 1.65L9.7 6.2L14.56 6.42L10.76 9.45L12.06 14.13L8 11.45L3.94 14.13L5.24 9.45L1.44 6.42L6.3 6.2Z" stroke-linejoin="round"/></symbol>
+  <symbol id="gn-i-reply" viewBox="0 0 16 16"><path d="M7 2.6L1.9 7.8L7 13M2.5 7.8H9.6C12.2 7.8 14 9.4 14.4 12.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="gn-i-more" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.9"/><circle cx="4.9" cy="8" r=".75"/><circle cx="8" cy="8" r=".75"/><circle cx="11.1" cy="8" r=".75"/></symbol>
+  <symbol id="gn-i-popout" viewBox="0 0 16 16"><path d="M9.6 6.4L13.4 2.6M10 2.6H13.4V6M6.4 9.6L2.6 13.4M6 13.4H2.6V10" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="gn-i-clip" viewBox="0 0 16 16"><path d="M10.9 5.3L5.7 10.5C4.9 11.3 5.5 12.6 6.5 12.6C6.9 12.6 7.2 12.4 7.5 12.1L13 6.6C14.2 5.4 14.2 3.6 13 2.5C11.8 1.3 10 1.3 8.8 2.5L3 8.3C1.3 10 1.3 12.6 3 14.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="gn-i-photo" viewBox="0 0 20 16"><rect x="0.5" y="0.5" width="19" height="15" rx="2.6" class="gn-photo-bg"/><circle cx="6" cy="5.6" r="1.8" class="gn-photo-fg"/><path d="M1.2 14.4L6.6 8.8L10.2 12.2L13.6 8.6L18.8 14.4Z" class="gn-photo-fg"/></symbol>
+  <symbol id="gn-i-file-generic" viewBox="0 0 14 18"><path d="M1.5 1.5H8.8L12.5 5.2V16.5H1.5Z" class="gn-page"/><path d="M8.8 1.5V5.2H12.5" class="gn-fold"/></symbol>
+  <symbol id="gn-i-file-pdf" viewBox="0 0 14 18"><path d="M1.5 1.5H8.8L12.5 5.2V16.5H1.5Z" class="gn-page"/><path d="M8.8 1.5V5.2H12.5" class="gn-fold"/><path d="M4 12.6C5.6 9.2 6.6 6.8 6.9 8.2C7.2 9.6 6.2 11 8.8 11.7M4.2 11.6H9.4" class="gn-glyph"/></symbol>
+  <symbol id="gn-i-file-image" viewBox="0 0 14 18"><path d="M1.5 1.5H8.8L12.5 5.2V16.5H1.5Z" class="gn-page"/><path d="M8.8 1.5V5.2H12.5" class="gn-fold"/><rect x="3.4" y="8" width="7.2" height="5.4" rx="0.6" class="gn-glyph"/><path d="M3.8 12.8L6 10.6L7.4 11.8L8.6 10.4L10.2 12.8" class="gn-glyph"/></symbol>
+  <symbol id="gn-i-file-sheet" viewBox="0 0 14 18"><path d="M1.5 1.5H8.8L12.5 5.2V16.5H1.5Z" class="gn-page"/><path d="M8.8 1.5V5.2H12.5" class="gn-fold"/><path d="M3.6 8.2H10.4V13.4H3.6ZM3.6 10.8H10.4M7 8.2V13.4" class="gn-glyph"/></symbol>
+  <symbol id="gn-i-file-archive" viewBox="0 0 14 18"><path d="M1.5 1.5H8.8L12.5 5.2V16.5H1.5Z" class="gn-page"/><path d="M8.8 1.5V5.2H12.5" class="gn-fold"/><path d="M6.6 3V13.6M7.4 4.2H6.6M7.4 6H6.6M7.4 7.8H6.6M7.4 9.6H6.6" class="gn-glyph"/><rect x="5.6" y="11.2" width="2.6" height="2.4" rx="0.5" class="gn-glyph"/></symbol>
+  <symbol id="gn-i-file-text" viewBox="0 0 14 18"><path d="M1.5 1.5H8.8L12.5 5.2V16.5H1.5Z" class="gn-page"/><path d="M8.8 1.5V5.2H12.5" class="gn-fold"/><path d="M3.8 8.4H10.2M3.8 10.4H10.2M3.8 12.4H8" class="gn-glyph"/></symbol>
+  <symbol id="gn-i-file-calendar" viewBox="0 0 14 18"><path d="M1.5 1.5H8.8L12.5 5.2V16.5H1.5Z" class="gn-page"/><path d="M8.8 1.5V5.2H12.5" class="gn-fold"/><rect x="3.4" y="7.2" width="7.2" height="6.4" rx="0.8" class="gn-cal"/><path d="M3.4 9.2H10.6" class="gn-calbar"/></symbol>
+</svg>
+<header class="gn-thread-header">
+  <h1 class="gn-subject">{{SUBJECT}}</h1>
+  <ul class="gn-chips">{{CHIPS}}</ul>
+  <span class="gn-count">{{COUNT}}</span>
+  <button class="gn-summarize" type="button" aria-label="Summarize Conversation" title="Summarize"><span class="gn-sf" data-sf="summary"></span></button>
+  <button class="gn-popout" type="button" aria-label="Expand Messages" data-state="collapsed"><span class="gn-sf" data-sf="expand"></span></button>
+</header>
+<div class="gn-snooze" hidden>
+  <span class="gn-snooze-icon" aria-hidden="true"><span class="gn-sf" data-sf="snooze"></span></span>
+  <span class="gn-banner-text gn-snooze-text"></span>
+  <button class="gn-banner-button gn-snooze-button" type="button">Unsnooze</button>
+</div>
+<section class="gn-summary" hidden aria-live="polite">
+  <span class="gn-summary-icon" aria-hidden="true"><span class="gn-sf" data-sf="sparkles"></span></span>
+  <div class="gn-summary-body"></div>
+  <button class="gn-summary-close" type="button" aria-label="Dismiss Summary">&times;</button>
+</section>
+<main class="gn-messages">
+{{MESSAGES}}
+</main>
+<section class="gn-qr" hidden aria-label="Quick Reply">
+  <div class="gn-qr-suggest-row">
+    <button class="gn-qr-suggest" type="button">Suggest Replies</button>
+    <ul class="gn-qr-suggestions" hidden></ul>
+  </div>
+  <div class="gn-qr-box" data-mode="reply">
+    <button class="gn-qr-ai" type="button" aria-label="Write with AI" title="Write with AI"><span class="gn-sf" data-sf="sparkles"></span></button>
+    <textarea class="gn-qr-input" rows="1" placeholder="Reply" aria-label="Quick Reply" spellcheck="true"></textarea>
+    <button class="gn-qr-all" type="button" aria-pressed="false" hidden>Reply All</button>
+    <button class="gn-qr-send" type="button" aria-label="Send" title="Send (&#8984;&#8617;)">Send</button>
+  </div>
+</section>
+<div class="gn-toast" hidden role="status"></div>
+<div class="gn-status" hidden></div>
+</body>
+</html>
