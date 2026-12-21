@@ -49,24 +49,10 @@ struct LoginCodeBannerTests {
         #expect(banner?.kind == .link(url))
     }
 
-    @Test func relativeTextAndExpiry() {
-        #expect(LoginCodeBanner.relativeText(age: 5) == "just now")
-        #expect(LoginCodeBanner.relativeText(age: 120) == "2 min ago")
-        #expect(LoginCodeBanner.relativeText(age: 3599) == "59 min ago")
-        #expect(LoginCodeBanner.relativeText(age: 3600) == "1 hr ago")
-        #expect(LoginCodeBanner.relativeText(age: 3 * 3600) == "3 hr ago")
-        #expect(LoginCodeBanner.relativeText(age: 86400) == "1 day ago")
-        #expect(LoginCodeBanner.relativeText(age: 3 * 86400) == "3 days ago")
-        let fresh = LoginCodeBanner(kind: .code("123456"), messageID: "a", receivedAt: now.addingTimeInterval(-14 * 60), senderName: "x")
-        let old = LoginCodeBanner(kind: .code("123456"), messageID: "a", receivedAt: now.addingTimeInterval(-16 * 60), senderName: "x")
-        #expect(!fresh.isLikelyExpired(now: now))
-        #expect(old.isLikelyExpired(now: now))
-        #expect(fresh.caption(now: now) == "from the latest email · 14 min ago")
-    }
-
-    @Test func aFutureDateCountsAsJustNow() {
-        let banner = LoginCodeBanner(kind: .code("123456"), messageID: "a", receivedAt: now.addingTimeInterval(60), senderName: "x")
-        #expect(banner.caption(now: now) == "from the latest email · just now")
+    @Test func theCaptionNamesTheLatestEmailOnlyWithSeveralCodes() {
+        let several = LoginCodeBanner.latest(in: [message("a", minutesAgo: 30, code: "111111"), message("b", minutesAgo: 2, code: "222222")])
+        #expect(several?.caption == "from the latest email")
+        #expect(LoginCodeBanner.latest(in: [message("a", minutesAgo: 30, code: "111111"), message("b", minutesAgo: 1)])?.caption == nil)
     }
 
     @Test func groupsAndAccessibilityLabel() {

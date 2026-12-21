@@ -7,7 +7,6 @@ import SwiftUI
 /// Copy Code (⇧⌘C) copies, marks the thread read, and says "Copied" for two seconds. A magic link gets "Open Sign-in Link" instead.
 struct LoginCodeBannerView: View {
     let banner: LoginCodeBanner
-    let now: Date
     let tint: AccountTint
     let key: ThreadKey?
     let perform: (ConversationIntent) -> Void
@@ -19,12 +18,11 @@ struct LoginCodeBannerView: View {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Code Requested").font(GNFont.title).foregroundStyle(GNToken.text.color)
-                    Text(banner.caption(now: now)).font(GNFont.control).foregroundStyle(GNToken.text3.color)
+                    if let caption = banner.caption {
+                        Text(caption).font(GNFont.control).foregroundStyle(GNToken.text3.color)
+                    }
                 }
                 if case let .code(code) = banner.kind { CodeBoxes(code: code, tint: tint) }
-                if banner.isLikelyExpired(now: now) {
-                    Label("May have expired", systemImage: "clock").font(GNFont.hint).foregroundStyle(GNToken.text3.color)
-                }
             }
             Spacer(minLength: 8)
             action

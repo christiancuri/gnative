@@ -11,50 +11,34 @@ public struct LoginCodeBanner: Equatable, Sendable {
     public var messageID: String
     public var receivedAt: Date
     public var senderName: String
+    /// How many messages of the thread carry a code or link; the caption only names "the latest email" when there are several.
+    public var codeMessageCount: Int
 
-    /// After this many seconds a code is shown with a "May have expired" hint.
-    public static let expiryAge: TimeInterval = 15 * 60
-
-    public init(kind: Kind, messageID: String, receivedAt: Date, senderName: String) {
+    public init(kind: Kind, messageID: String, receivedAt: Date, senderName: String, codeMessageCount: Int = 1) {
         self.kind = kind
         self.messageID = messageID
         self.receivedAt = receivedAt
         self.senderName = senderName
+        self.codeMessageCount = codeMessageCount
     }
 
     /// The code or link of the newest message that has one. Drafts do not count. Nil when no message has one.
     public static func latest(in messages: [ConversationMessage]) -> LoginCodeBanner? {
         var best: LoginCodeBanner?
+        var count = 0
         for message in messages where !message.isDraft && !message.sender.isMe {
             let kind: Kind
             if let code = message.loginCode { kind = .code(code) } else if let link = message.loginLink { kind = .link(link) } else { continue }
+            count += 1
             if let current = best, current.receivedAt > message.date { continue }
             best = LoginCodeBanner(kind: kind, messageID: message.id, receivedAt: message.date, senderName: message.sender.displayName)
         }
+        best?.codeMessageCount = count
         return best
     }
 
-    public func age(now: Date) -> TimeInterval { max(0, now.timeIntervalSince(receivedAt)) }
-
-    public func isLikelyExpired(now: Date) -> Bool { age(now: now) > Self.expiryAge }
-
-    /// "just now", "2 min ago", "1 hr ago", "3 days ago".
-    public static func relativeText(age: TimeInterval) -> String {
-        let seconds = max(0, Int(age))
-        switch seconds {
-        case ..<60: return "just now"
-        case ..<3600: return "\(seconds / 60) min ago"
-        case ..<86400:
-            let hours = seconds / 3600
-            return "\(hours) hr ago"
-        default:
-            let days = seconds / 86400
-            return days == 1 ? "1 day ago" : "\(days) days ago"
-        }
-    }
-
-    /// "from the latest email · 2 min ago".
-    public func caption(now: Date) -> String { "from the latest email · \(Self.relativeText(age: age(now: now)))" }
+    /// "from the latest email" when the thread has several code emails; nothing when there is one.
+    public var caption: String? { codeMessageCount > 1 ? "from the latest email" : nil }
 
     /// The characters of a code in groups for display: six digits show as 3 + 3, eight as 4 + 4, anything else in one group.
     public static func groups(of code: String) -> [[Character]] {
