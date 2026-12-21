@@ -89,7 +89,7 @@ final class ConversationViewModel {
 
     /// ⋯ › View in Light / View in Dark: flips what the message shows now.
     func toggleLook(for messageID: String) {
-        lookOverrides[messageID] = isOnPaper(messageID) ? .matchApp : .alwaysLight
+        lookOverrides[messageID] = isOnPaper(messageID) ? .automatic : .alwaysLight
     }
 
     /// View › Show with Light Background: flips every open message.

@@ -102,46 +102,16 @@ struct ContrastRepairTests {
 
     // MARK: Theme choice
 
-    @Test func plainMailKeepsTheDarkThemeAtNormalBrightness() {
-        let document = MessageDocument.build(html: darkTextNoBackground, plainText: "", generation: 1, index: 0, appearance: appearance)
-        #expect(!document.usesPaper)
-        #expect(!document.html.contains("filter"))
-        #expect(!document.html.contains("opacity"))
-        #expect(document.html.contains("color-scheme\" content=\"dark\""))
-    }
-
-    @Test func brandedLightLayoutGoesOnAPaperCardWithoutDimming() {
-        let document = MessageDocument.build(html: lightBrandedLayout, plainText: "", generation: 1, index: 0, appearance: appearance)
-        #expect(document.usesPaper)
-        #expect(!document.html.contains("filter"))
-        #expect(document.html.contains("background: #ffffff"))
-        #expect(document.html.contains("color:#222222"))
-    }
-
-    @Test func styleSheetColoursAlsoCountAsDesigned() {
-        let html = "<style>.h { color: #222 }</style><p class=\"h\">x</p>"
-        #expect(MessageDocument.build(html: html, plainText: "", generation: 1, index: 0, appearance: appearance).usesPaper)
-    }
-
-    @Test func theBodyTagColoursSurviveTheCleanUp() {
-        let html = "<html><body bgcolor=\"#ffffff\" text=\"#000000\"><p>hi</p></body></html>"
-        let document = MessageDocument.build(html: html, plainText: "", generation: 1, index: 0, appearance: appearance)
-        #expect(document.usesPaper)
-        #expect(document.html.contains("background-color:#ffffff"))
-    }
-
-    @Test func theModesDecideThePaper() {
+    @Test func alwaysLightIsThePaperCardAndAutomaticNeverIs() {
         var light = appearance
         light.darkMode = .alwaysLight
-        #expect(MessageDocument.build(html: darkTextNoBackground, plainText: "", generation: 1, index: 0, appearance: light).usesPaper)
+        let paper = MessageDocument.build(html: lightBrandedLayout, plainText: "", generation: 1, index: 0, appearance: light)
+        #expect(paper.usesPaper)
+        #expect(paper.html.contains("background: #ffffff"))
         #expect(MessageDocument.build(html: nil, plainText: "hi", generation: 1, index: 0, appearance: light).usesPaper)
-        var match = appearance
-        match.darkMode = .matchApp
-        let document = MessageDocument.build(html: lightBrandedLayout, plainText: "", generation: 1, index: 0, appearance: match)
-        #expect(!document.usesPaper)
-        #expect(!document.html.contains("filter"))
-        // Match app theme still repairs: the dark-on-light layout would otherwise be fine on white but the cell text must pass on its own cell.
-        for colour in textColours(in: document.html) { #expect(colour.luminance >= 0) }
+        let automatic = MessageDocument.build(html: lightBrandedLayout, plainText: "", generation: 1, index: 0, appearance: appearance)
+        #expect(!automatic.usesPaper)
+        #expect(!automatic.html.contains("filter"))
     }
 
     @Test func theLightThemeIsNeverPaperAndNeverFiltered() {
@@ -151,5 +121,6 @@ struct ContrastRepairTests {
         let document = MessageDocument.build(html: lightBrandedLayout, plainText: "", generation: 1, index: 0, appearance: light)
         #expect(!document.usesPaper)
         #expect(!document.html.contains("filter"))
+        #expect(document.html.contains("bgcolor=\"#ffffff\""))
     }
 }

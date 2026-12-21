@@ -11,17 +11,25 @@ import Foundation
 /// manuals. No third-party list was copied, so there is no licence obligation. It is short on purpose; the
 /// declared-pixel rule catches the rest. To add a provider, add a line to `hosts` and a test.
 public enum TrackerList {
-    /// Whole domains: an image on any of them (or a subdomain) is blocked.
+    /// Domains that only serve tracking: an image on any of them (or a subdomain) is blocked.
     public static let hosts = [
-        // Mailchimp, Mandrill, SendGrid, Postmark, Mailgun
-        "list-manage.com", "mailchimp.com", "mandrillapp.com", "sendgrid.net", "pstmrk.it", "mailgun.org",
-        // HubSpot, Klaviyo, Customer.io, Constant Contact, Campaign Monitor
-        "hubspotemail.net", "hs-sites.com", "klaviyomail.com", "customeriomail.com", "rs6.net", "createsend.com",
         // Brevo, Intercom, Litmus, Return Path
-        "sendibt1.com", "sendibt2.com", "sendibt3.com", "sendibm1.com", "intercom-mail.com", "emltrk.com", "litmus.com", "rpmx.net",
+        "sendibt1.com", "sendibt2.com", "sendibt3.com", "sendibm1.com", "emltrk.com", "litmus.com", "rpmx.net",
         // Personal open trackers (mail extensions)
         "mailtrack.io", "yesware.com", "mailfoogae.appspot.com", "getnotify.com", "bananatag.com", "sidekickopen.com",
     ]
+
+    /// Mailer platforms. They track opens, but senders also host real content images and click-tracked links there, so only
+    /// an open pixel on them is blocked (an open-pixel path, or a declared 1x1 image), never a content image.
+    public static let mailerHosts = [
+        // Mailchimp, Mandrill, SendGrid, Postmark, Mailgun
+        "list-manage.com", "mailchimp.com", "mandrillapp.com", "sendgrid.net", "pstmrk.it", "mailgun.org",
+        // HubSpot, Klaviyo, Customer.io, Constant Contact, Campaign Monitor, Intercom
+        "hubspotemail.net", "hs-sites.com", "klaviyomail.com", "customeriomail.com", "rs6.net", "createsend.com", "intercom-mail.com",
+    ]
+
+    /// Path fragments of an open pixel on a mailer host (matched on the lower-cased path).
+    public static let mailerPixelPaths = ["/o/", "/open", "pixel", "/e/o/", "/e2t/o/", "/t/o/"]
 
     /// Path fragments typical of an open pixel, on any server (images only).
     public static let paths = [
@@ -33,6 +41,10 @@ public enum TrackerList {
         guard let parts = remoteParts(url) else { return false }
         let host = parts.host
         if hosts.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) { return true }
+        if mailerHosts.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) {
+            let path = "/" + parts.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/"
+            if mailerPixelPaths.contains(where: { path.contains($0) }) { return true }
+        }
         return paths.contains { parts.path.contains(String($0.dropFirst())) }
     }
 

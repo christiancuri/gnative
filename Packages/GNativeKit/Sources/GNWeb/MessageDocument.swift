@@ -86,7 +86,7 @@ public struct MessageDocument: Sendable, Equatable {
             report.remoteImageCount += report.blockedTrackers.count
             report.blockedTrackers = []
         }
-        let theme = html == nil ? MessageTheme(appearance: appearance, designed: false) : MessageTheme.choose(&body, appearance: appearance)
+        let theme = html == nil ? MessageTheme(appearance: appearance) : MessageTheme.choose(&body, appearance: appearance)
         let styled = MessageStyle.css(for: appearance, paper: theme.paper)
         let document = """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\
@@ -205,12 +205,8 @@ struct MessageTheme {
     /// A light card at normal brightness instead of the app's dark background.
     var paper: Bool
 
-    init(appearance: MessageAppearance, designed: Bool) {
-        switch appearance.darkMode {
-        case .alwaysLight: paper = appearance.isDark
-        case .automatic: paper = appearance.isDark && designed
-        case .matchApp: paper = false
-        }
+    init(appearance: MessageAppearance) {
+        paper = appearance.isDark && appearance.darkMode == .alwaysLight
     }
 
     static let paperText = "#1d1d1f"
@@ -219,12 +215,13 @@ struct MessageTheme {
     static func choose(_ body: inout String, appearance: MessageAppearance) -> MessageTheme {
         let fallbackBackground = appearance.isDark ? "#16181D" : "#FFFFFF"
         let pageText = color(appearance.textHex)
-        let probe = ContrastRepair.repair(body, pageBackground: color(appearance.backgroundHex ?? fallbackBackground), pageText: pageText)
-        let theme = MessageTheme(appearance: appearance, designed: probe.signals.isHeavilyDesigned)
+        let theme = MessageTheme(appearance: appearance)
         if theme.paper {
             body = ContrastRepair.repair(body, pageBackground: color("#FFFFFF"), pageText: color(paperText)).html
         } else {
-            body = probe.html
+            let page = color(appearance.backgroundHex ?? fallbackBackground)
+            if appearance.isDark { body = DarkAdaptation.adapt(body, pageBackground: page) }
+            body = ContrastRepair.repair(body, pageBackground: page, pageText: pageText).html
         }
         return theme
     }
@@ -248,10 +245,12 @@ enum MessageStyle {
         html { background: \(paper ? "#ffffff" : "transparent"); }
         body { margin: 0; padding: 0; background: transparent; color: \(text); \
         font: \(appearance.fontSize)px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; \
-        -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; }
+        -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
         .gn-body { display: flow-root; \(paper ? "background: #ffffff; padding: 12px 14px; border-radius: 8px;" : "") }
         .gn-body img, .gn-body video { max-width: 100%; height: auto; }
         .gn-body table { max-width: 100%; }
+        .gn-body td, .gn-body th { overflow-wrap: normal; word-break: normal; }
+        .gn-body td img, .gn-body th img { max-width: none; }
         a { color: \(link); text-decoration: none; } a:hover { text-decoration: underline; }
         blockquote { margin: 8px 0; padding: 0 0 0 12px; border-left: 2px solid \(rule); color: \(secondary); }
         pre, code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; background: \(code); border-radius: 4px; }

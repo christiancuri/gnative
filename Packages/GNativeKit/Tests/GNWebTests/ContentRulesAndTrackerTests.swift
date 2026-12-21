@@ -35,7 +35,7 @@ struct ContentRulesAndTrackerTests {
 
     @Test func trackerListCoversEveryHostAndPathWithEscapedDots() throws {
         let rules = try parse(ContentRules.blockTrackers)
-        #expect(rules.count == TrackerList.hosts.count + TrackerList.paths.count)
+        #expect(rules.count == TrackerList.hosts.count + TrackerList.mailerHosts.count * 6 + TrackerList.paths.count)
         for filter in filters(rules) {
             #expect(filter.hasPrefix("^https?://"))
             #expect(!filter.replacingOccurrences(of: "\\.", with: "").replacingOccurrences(of: ".*", with: "").contains("."), "unescaped dot in \(filter)")
@@ -54,7 +54,11 @@ struct ContentRulesAndTrackerTests {
 
     @Test func knownTrackersAreRecognisedBySuffixNotSubstring() {
         #expect(TrackerList.isTracker("https://abc.list-manage.com/track/open.php?u=1"))
-        #expect(TrackerList.isTracker("http://mandrillapp.com/x.png"))
+        #expect(TrackerList.isTracker("http://mandrillapp.com/track/open.php?u=1"))
+        #expect(!TrackerList.isTracker("http://mandrillapp.com/x.png"))
+        #expect(TrackerList.isTracker("https://email.mailgun.org/o/abc123"))
+        #expect(!TrackerList.isTracker("https://img.mailgun.org/c/hero.png"))
+        #expect(TrackerList.isTracker("https://pixel.mailtrack.io/anything.png"))
         #expect(TrackerList.isTracker("//click.sendgrid.net/wf/open?upn=1"))
         #expect(TrackerList.isTracker("https://shop.example/wf/open?id=1"))
         #expect(!TrackerList.isTracker("https://notlist-manage.com/logo.png"))

@@ -50,7 +50,6 @@ extension MessageDarkMode {
         switch self {
         case .automatic: "Automatic"
         case .alwaysLight: "Always light"
-        case .matchApp: "Match app theme"
         }
     }
 }

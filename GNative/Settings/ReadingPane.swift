@@ -25,7 +25,7 @@ struct ReadingPane: View {
                 GNSettingsCard {
                     PopupRow(
                         title: "Message appearance in Dark Mode",
-                        hint: "Automatic keeps plain mail on the dark theme and puts heavily designed mail on a light card.",
+                        hint: "Automatic adapts mail to the dark theme. Always light shows it on a light card.",
                         selection: model.binding(\.reading.messageDarkMode),
                         label: \.settingsTitle
                     )

@@ -48,6 +48,12 @@ public enum ContentRules {
             // The trailing `/` anchors the domain; `[^/]*` accepts subdomains.
             rule(filter: "^https?://[^/]*\(escapeFilter(host))/")
         }
+        // Mailer platforms: only their open pixels. Content images on the same hosts must load.
+        for host in TrackerList.mailerHosts {
+            for path in ["o/", ".*/open", ".*pixel", "e/o/", "e2t/o/", "t/o/"] {
+                rules.append(rule(filter: "^https?://[^/]*\(escapeFilter(host))/\(path)", types: ["image"]))
+            }
+        }
         for path in TrackerList.paths {
             let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
             rules.append(rule(filter: "^https?://[^/]+/.*\(escapeFilter(trimmed))", types: ["image"]))
