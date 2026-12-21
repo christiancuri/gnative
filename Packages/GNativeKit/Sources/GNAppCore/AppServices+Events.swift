@@ -100,6 +100,8 @@ extension AppServices {
             if let messages = try? await store.messages(accountID: payload.accountID, threadID: thread), let last = messages.last,
                let code = LoginCodeDetector.detect(subject: last.subject, text: last.snippet)?.code {
                 await configuration.pasteboard.copy(code)
+                // Taking the code is an explicit read, whatever the "Mark as read" delay says.
+                _ = try? await sync(for: payload.accountID)?.markRead([thread])
             }
             return nil
         default:

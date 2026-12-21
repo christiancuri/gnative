@@ -157,7 +157,10 @@ final class SystemIntegration {
     /// Copies a code or opens a link (the HUD button, a row of the menu bar menu).
     func activate(_ arrival: LoginCodeArrival) {
         switch arrival.kind {
-        case let .code(code): copy(code)
+        case let .code(code):
+            copy(code)
+            // Tapping Copy is an explicit read of that message's thread, whatever the "Mark as read" delay says.
+            main.perform(.markRead, on: [ThreadKey(accountID: arrival.accountID, threadID: arrival.threadID)])
         case let .link(url): NSWorkspace.shared.open(url)
         }
     }

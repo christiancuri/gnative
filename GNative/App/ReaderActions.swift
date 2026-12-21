@@ -37,6 +37,8 @@ struct ReaderActions {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(code, forType: .string)
             model.toasts.show(ToastRequest(kind: .info, message: "Code copied.", duration: 3))
+            // Copying the code is an explicit read, whatever the "Mark as read" delay says.
+            if let key = conversation.currentKey { model.perform(.markRead, on: [key]) }
         case let .summarize(key):
             Task { await summarize(key, conversation: conversation) }
         case let .sendReply(_, text, from):

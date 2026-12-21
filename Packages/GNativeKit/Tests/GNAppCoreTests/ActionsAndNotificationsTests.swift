@@ -110,6 +110,19 @@ import Testing
         #expect(await source.threads(for: ThreadQuery(scope: .account(accountA.id), mailbox: .system(.inbox))).count == 1)
     }
 
+    @Test func copyCodeFromTheNotificationMarksTheThreadRead() async throws {
+        let harness = try Harness()
+        let account = try await harness.add("bob@example.test", inbox: 0)
+        harness.gmail("bob@example.test").addMessage(thread: "code", id: "m-code", subject: "Your verification code", body: "Your verification code is 482913")
+        _ = await harness.services.sync(for: account.id)?.syncNow()
+        #expect(await eventually { await harness.notifications.posted.count == 1 })
+        #expect(await harness.services.unreadSummary().total == 1)
+        let note = try #require(await harness.notifications.posted.first)
+        _ = await harness.services.handleNotificationResponse(action: NotificationAction.copyCode, userInfo: note.payload.userInfo)
+        #expect(await harness.pasteboard.copied == ["482913"])
+        #expect(await harness.services.unreadSummary().total == 0)
+    }
+
     @Test func theBadgeCountsUnreadInboxThreadsInTotalAndPerAccount() async throws {
         let harness = try Harness()
         let accountA = try await harness.add("alice@example.test", inbox: 3)
