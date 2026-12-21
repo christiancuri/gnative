@@ -173,6 +173,20 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
         await services.noteUserActivity()
     }
 
+    /// A mailbox or label was opened: fetches the first page of each account in scope that never read it. Returns whether anything came.
+    @discardableResult
+    public func openMailbox(for query: ThreadQuery) async -> Bool {
+        guard !query.isSearch, let labelID = Self.labelID(of: query.mailbox) else { return false }
+        var changed = false
+        for account in await scopeAccounts(query.scope) {
+            if let page = try? await services.sync(for: account)?.openMailbox(labelID), !page.threadIDs.isEmpty {
+                changed = true
+                hub.publish([account])
+            }
+        }
+        return changed
+    }
+
     /// Asks for one more page: raises this list's limit and, when the store has run out, downloads the next page of the mailbox
     /// for each account in scope. Returns whether there may be more.
     @discardableResult

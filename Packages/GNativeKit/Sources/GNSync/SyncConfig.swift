@@ -29,6 +29,11 @@ public struct SyncConfig: Sendable {
     public var initialMailboxes: [String] = [SystemLabel.inbox]
     /// Threads downloaded at the same time.
     public var downloadConcurrency = 8
+    /// How long finished journal entries (applied, reverted, cancelled) are kept for Undo.
+    public var journalRetention: TimeInterval = 3_600
+    public var journalPruneInterval: TimeInterval = 600
+    /// A cycle that finds nothing republishes "synced" only when the last published time is older than this.
+    public var quietStatusInterval: TimeInterval = 45
     /// The background download of bodies nobody opened yet (SW-74).
     public var prefetch = PrefetchPolicy()
 

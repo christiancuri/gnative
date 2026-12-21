@@ -10,7 +10,6 @@ import GNStore
 public actor AccountSync {
     public nonisolated let accountID: AccountID
     public nonisolated let events: AsyncStream<SyncEvent>
-    nonisolated let wakeStream: AsyncStream<Void>
 
     let client: GmailClient
     let store: MailStore
@@ -18,7 +17,11 @@ public actor AccountSync {
     let clock: SyncClock
 
     private let eventContinuation: AsyncStream<SyncEvent>.Continuation
-    private let wakeContinuation: AsyncStream<Void>.Continuation
+    /// A wake that arrived while no one was waiting (several collapse into one).
+    private var wakePending = false
+    /// The run loop, asleep until a wake or its timer.
+    private var waiter: CheckedContinuation<Bool, Never>?
+    private var waitTimer: Task<Void, Never>?
     private var runner: Task<Void, Never>?
     var cycleRunning = false
     private var rerunRequested = false
@@ -31,8 +34,13 @@ public actor AccountSync {
     var lastUserActivity: Date?
     /// Foreground work in progress (a page load, a conversation being opened): the prefetch waits for it.
     var foregroundBusy = 0
+    /// Mailboxes whose first page is being fetched for the user right now.
+    var openingMailboxes: Set<String> = []
     var status: AccountSyncStatus = .idle(lastSync: nil)
     var flushFailures = 0
+    /// A timer-driven cycle that has not shown itself yet: it stays silent unless it finds something to do (see `revealCycle`).
+    var quietCycle = false
+    var lastJournalPrune: Date?
     var lastContactsSync: Date?
     var lastDraftsSync: Date?
     var lastWatchAttempt: Date?
@@ -46,7 +54,6 @@ public actor AccountSync {
         self.config = config
         self.clock = clock
         (events, eventContinuation) = AsyncStream<SyncEvent>.makeStream(bufferingPolicy: .unbounded)
-        (wakeStream, wakeContinuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
 
     // MARK: Lifecycle
@@ -60,6 +67,7 @@ public actor AccountSync {
     /// Stops the loop and finishes `events`. `stopWatch`: also tell Gmail to stop pushing (the account is being removed).
     public func stop(stopWatch: Bool = false) async {
         runner?.cancel()
+        resumeWaiter(with: false)
         prefetchTask?.cancel()
         _ = await runner?.value
         _ = await prefetchTask?.value
@@ -67,12 +75,15 @@ public actor AccountSync {
         prefetchTask = nil
         if stopWatch, config.watchTopic != nil { try? await client.stopWatch() }
         eventContinuation.finish()
-        wakeContinuation.finish()
     }
 
     /// Asks the loop to run a cycle as soon as possible.
     public func wake() {
-        wakeContinuation.yield()
+        if waiter != nil {
+            resumeWaiter(with: true)
+        } else {
+            wakePending = true
+        }
     }
 
     /// The relay accepted the push connection: notices sent while it was down are lost, so recover now.
@@ -105,40 +116,59 @@ public actor AccountSync {
     private func run() async {
         try? await store.recoverInFlightOperations()
         try? await store.recoverInterruptedSends()
+        var quiet = false
         while !Task.isCancelled {
-            await syncNow()
+            await syncNow(quiet: quiet)
             startPrefetch()
             let timeout = await nextTimeout()
-            await waitForWake(timeout: timeout)
+            // Only the poll timer makes the next cycle quiet; a wake (an action, push, a refresh) is something the UI should see.
+            quiet = !(await waitForWake(timeout: timeout))
         }
     }
 
-    private func waitForWake(timeout: TimeInterval) async {
-        let sleep = clock.sleep
-        let wakes = wakeStream
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await sleep(timeout) }
-            group.addTask {
-                var iterator = wakes.makeAsyncIterator()
-                _ = await iterator.next()
-            }
-            _ = await group.next()
-            group.cancelAll()
+    /// Sleeps until a wake or `timeout`; returns whether a wake ended the wait (`false`: the timeout did).
+    ///
+    /// Not an `AsyncStream`: an iterator that is cancelled or dropped (which is what losing a race against the timer does) terminates its
+    /// stream for good, and every wait after the first timeout would then return at once, a cycle loop with no pause.
+    private func waitForWake(timeout: TimeInterval) async -> Bool {
+        if wakePending {
+            wakePending = false
+            return true
         }
+        guard !Task.isCancelled else { return false }
+        let sleep = clock.sleep
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            waiter = continuation
+            waitTimer = Task { [weak self] in
+                try? await sleep(timeout)
+                guard !Task.isCancelled else { return }
+                await self?.resumeWaiter(with: false)
+            }
+        }
+    }
+
+    private func resumeWaiter(with woken: Bool) {
+        waitTimer?.cancel()
+        waitTimer = nil
+        guard let continuation = waiter else { return }
+        waiter = nil
+        continuation.resume(returning: woken)
     }
 
     /// The poll interval, or sooner when a queued action, send, snooze or schedule falls due before it.
     func nextTimeout() async -> TimeInterval {
         var timeout = config.pollInterval
-        if flushFailures > 0 {
-            timeout = min(timeout, backoff(config.flushBackoff, config.maxFlushBackoff, flushFailures))
-        }
         let now = clock.now()
         var due: [Date] = []
         if let sends = try? await store.sends(accountID: accountID, states: [.pending]) { due += sends.map(\.sendAt) }
         if let snoozes = try? await store.snoozes(accountID: accountID) { due += snoozes.map(\.until) }
         if let operations = try? await store.pendingOperations(accountID: accountID) {
             due += operations.map { $0.createdAt.addingTimeInterval(config.flushDelay) }
+            // The upload backoff only matters while something waits to be uploaded: a failure count left over from an action that is
+            // gone (undone, reverted) must not keep an idle account cycling every couple of seconds.
+            if flushFailures > 0, !operations.isEmpty {
+                timeout = min(timeout, backoff(config.flushBackoff, config.maxFlushBackoff, flushFailures))
+            }
         }
         if let soonest = due.min() { timeout = min(timeout, max(soonest.timeIntervalSince(now), 0.05)) }
         return timeout
@@ -154,6 +184,12 @@ public actor AccountSync {
     /// A call that arrives during a cycle makes it run again once. Returns whether the round finished without a failure.
     @discardableResult
     public func syncNow() async -> Bool {
+        await syncNow(quiet: false)
+    }
+
+    @discardableResult
+    /// `quiet`: a poll-timer cycle. It shows "Syncing" and publishes nothing unless it finds work (new history, a download, queued actions).
+    func syncNow(quiet: Bool) async -> Bool {
         if cycleRunning {
             rerunRequested = true
             return false
@@ -161,18 +197,35 @@ public actor AccountSync {
         cycleRunning = true
         defer { cycleRunning = false }
         var succeeded = true
+        var silent = quiet
         repeat {
             rerunRequested = false
-            succeeded = await cycle()
+            succeeded = await cycle(quiet: silent)
+            silent = false
         } while rerunRequested && !Task.isCancelled
         return succeeded
     }
 
-    private func cycle() async -> Bool {
+    /// A quiet cycle that found work turns into a normal one: from here the UI sees it.
+    func revealCycle() {
+        guard quietCycle else { return }
+        quietCycle = false
         setStatus(.syncing)
+    }
+
+    private func cycle(quiet: Bool) async -> Bool {
+        var silent = false
+        if quiet, case .idle = status {
+            let waiting = (try? await store.pendingOperations(accountID: accountID))?.count ?? 1
+            silent = waiting == 0
+        }
+        quietCycle = silent
+        defer { quietCycle = false }
+        if !silent { setStatus(.syncing) }
         await flushOperations(force: false)
         var failure: (any Error)?
         do { try await syncMail() } catch { failure = error }
+        if failure != nil { quietCycle = false }
         // Queued sends and snoozes run even when the pull failed: offline, a send reports that it is waiting.
         await processDueSends()
         await wakeDueSnoozes()
@@ -181,9 +234,28 @@ public actor AccountSync {
             return false
         }
         await refreshSecondary()
-        lastSync = clock.now()
-        setStatus(.idle(lastSync: lastSync))
+        let finished = clock.now()
+        lastSync = finished
+        if quietCycle {
+            quietCycle = false
+            // Nothing happened: the status stays "synced". It is republished only when its "synced N ago" would otherwise go stale.
+            if case let .idle(previous) = status, let previous, finished.timeIntervalSince(previous) < config.quietStatusInterval {
+                status = .idle(lastSync: finished)
+            } else {
+                setStatus(.idle(lastSync: finished))
+            }
+        } else {
+            setStatus(.idle(lastSync: finished))
+        }
+        await pruneJournalIfDue(now: finished)
         return true
+    }
+
+    /// Applied, reverted and cancelled journal entries older than `journalRetention` go: they only served Undo.
+    private func pruneJournalIfDue(now: Date) async {
+        if let last = lastJournalPrune, now.timeIntervalSince(last) < config.journalPruneInterval { return }
+        lastJournalPrune = now
+        _ = try? await store.pruneJournal(before: now.addingTimeInterval(-config.journalRetention))
     }
 
     func fail(with error: any Error) {

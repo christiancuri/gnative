@@ -243,10 +243,10 @@ struct ThreadListColumn: View {
             isLoadingMore: model.isLoadingMore
         )
         .opacity(model.isLoading ? 0 : 1)
-        .overlay { if model.isLoading { LoadingSkeleton() } }
+        .overlay { if model.isLoading || (model.isOpeningMailbox && model.selection.rows.isEmpty) { LoadingSkeleton() } }
     }
 
-    private var showsEmptyState: Bool { !model.isLoading && model.selection.rows.isEmpty }
+    private var showsEmptyState: Bool { !model.isLoading && !model.isOpeningMailbox && model.selection.rows.isEmpty }
 
     private var emptyKind: ListStateKind {
         if model.isSearching { return .noResults }

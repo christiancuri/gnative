@@ -13,14 +13,21 @@ actor FakeTokens: AccessTokenProvider {
 /// A clock the test moves by hand. `sleep` waits for real, briefly, so loops under test do not spin.
 final class ManualClock: Sendable {
     private let current: Mutex<Date>
+    private let requested = Mutex<[TimeInterval]>([])
 
     init(_ start: Date = Date(timeIntervalSince1970: 1_700_000_000)) { current = Mutex(start) }
+
+    /// The durations the engine asked to sleep, in order (the wait really lasts 20 ms).
+    var sleeps: [TimeInterval] { requested.withLock { $0 } }
 
     var now: Date { current.withLock { $0 } }
     func advance(_ seconds: TimeInterval) { current.withLock { $0 = $0.addingTimeInterval(seconds) } }
 
     var syncClock: SyncClock {
-        SyncClock(now: { [self] in now }, sleep: { _ in try await Task.sleep(for: .milliseconds(20)) })
+        SyncClock(now: { [self] in now }, sleep: { [self] seconds in
+            requested.withLock { $0.append(seconds) }
+            try await Task.sleep(for: .milliseconds(20))
+        })
     }
 }
 

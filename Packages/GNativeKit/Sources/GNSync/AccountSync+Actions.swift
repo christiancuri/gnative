@@ -101,6 +101,11 @@ extension AccountSync {
     /// locally and emits `actionFailed`.
     func flushOperations(force: Bool) async {
         guard let queued = try? await store.pendingOperations(accountID: accountID) else { return }
+        guard !queued.isEmpty else {
+            // Nothing is waiting: a failure count left from an action that is gone (undone, reverted) would only slow the next cycle down.
+            flushFailures = 0
+            return
+        }
         let now = clock.now()
         for operation in queued where force || now.timeIntervalSince(operation.createdAt) >= config.flushDelay {
             do {

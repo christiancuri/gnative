@@ -37,6 +37,9 @@ final class MainWindowModel {
     @ObservationIgnored var signInGeneration = 0
     /// Raised when the list reaches its end; the next page is loading.
     private(set) var isLoadingMore = false
+    /// The first page of the open mailbox is being fetched (the empty list shows "Loading" instead of "empty").
+    private(set) var isOpeningMailbox = false
+    @ObservationIgnored private var openingTask: Task<Void, Never>?
     /// Settings › List: what each swipe does (edge swipe, and a long swipe for the secondary action).
     var swipes = ListPreferences()
 
@@ -213,6 +216,7 @@ final class MainWindowModel {
         restoreLastRouteOnce()
         await reloadRows()
         isLoading = false
+        openCurrentMailbox()
     }
 
     func reloadRows() async {
@@ -254,13 +258,6 @@ final class MainWindowModel {
 
     /// The next page, when the user scrolls near the end of the list. Once a list has nothing more to load it stops asking (until a
     /// refresh), so reaching the end never starts a load-and-reload cycle.
-    /// Tells the sync the list is moving, at most once a second.
-    func noteScroll() {
-        guard let live, ContinuousClock.now >= scrollReportedAt else { return }
-        scrollReportedAt = .now + .seconds(1)
-        Task { await live.noteListActivity() }
-    }
-
     func loadMore() {
         guard let live, !isLoadingMore, !isSearching else { return }
         let current = query
@@ -349,6 +346,7 @@ final class MainWindowModel {
             applyRoute(of: scope)
         }
         Task { await reloadRows() }
+        openCurrentMailbox()
     }
 
     func select(mailbox: MailboxSelection) {
@@ -356,6 +354,7 @@ final class MainWindowModel {
         searchText = ""
         saveCurrentRoute()
         Task { await reloadRows() }
+        openCurrentMailbox()
     }
 
     /// ⌃1…⌃9 jump to the account at that rail position; ⌃0 shows all accounts.
@@ -513,5 +512,30 @@ final class MainWindowModel {
     func markAllRead() {
         perform(.markRead, on: selection.rows.filter(\.isUnread).map(\.key))
     }
+}
 
+extension MainWindowModel {
+    /// Opening a mailbox or label that was never read fetches its first page at once, whatever the sync cycle is doing.
+    func openCurrentMailbox() {
+        openingTask?.cancel()
+        guard let live, !isSearching else {
+            isOpeningMailbox = false
+            return
+        }
+        let current = query
+        isOpeningMailbox = true
+        openingTask = Task { [weak self] in
+            await live.openMailbox(for: current)
+            guard !Task.isCancelled, let self else { return }
+            if self.query.scope == current.scope, self.query.mailbox == current.mailbox { await self.reloadRows() }
+            self.isOpeningMailbox = false
+        }
+    }
+
+    /// Tells the sync the list is moving, at most once a second.
+    func noteScroll() {
+        guard let live, ContinuousClock.now >= scrollReportedAt else { return }
+        scrollReportedAt = .now + .seconds(1)
+        Task { await live.noteListActivity() }
+    }
 }

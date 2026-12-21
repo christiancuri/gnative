@@ -38,6 +38,26 @@ extension AccountSync {
         }
     }
 
+    /// The user opened a mailbox or label: reads its first page now (bulk lane, apart from any cycle) if it was never read. Returns the page,
+    /// or `nil` when there was nothing to do (already read, or being read).
+    @discardableResult
+    public func openMailbox(_ labelID: String) async throws -> MailboxPageResult? {
+        guard !openingMailboxes.contains(labelID), try await store.mailboxPage(accountID: accountID, labelID: labelID) == nil else { return nil }
+        openingMailboxes.insert(labelID)
+        foregroundBusy += 1
+        defer {
+            openingMailboxes.remove(labelID)
+            foregroundBusy -= 1
+        }
+        noteUserActivity()
+        do {
+            return try await loadPage(labelID: labelID, restart: true)
+        } catch {
+            fail(with: error)
+            throw error
+        }
+    }
+
     // MARK: Initial sync
 
     private func initialSync() async throws {
@@ -118,6 +138,7 @@ extension AccountSync {
     @discardableResult
     func download(threadIDs: [String], forceFull: Bool = false) async throws -> [String] {
         guard !threadIDs.isEmpty else { return [] }
+        revealCycle()
         var formats: [String: MessageFormat] = [:]
         for id in threadIDs { formats[id] = forceFull ? .full : (await hasStoredBodies(thread: id) ? .full : .metadata) }
         let lane: QuotaLane = forceFull ? .interactive : .bulk

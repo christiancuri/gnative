@@ -6,6 +6,8 @@ import GNStore
 /// What `history.list` said since the stored id.
 struct HistoryDigest {
     var lastHistoryID: UInt64
+    /// The id the pass started from.
+    var startHistoryID: UInt64 = 0
     /// message id to thread id, for messages added.
     var added: [String: String] = [:]
     var deleted: Set<String> = []
@@ -20,6 +22,9 @@ struct HistoryDigest {
         }
         if let id = page.historyId.flatMap(UInt64.init) { lastHistoryID = max(lastHistoryID, id) }
     }
+
+    /// Nothing changed in the mailbox since the last pass.
+    var isEmpty: Bool { added.isEmpty && deleted.isEmpty && labelChanges.isEmpty }
 
     private mutating func merge(_ id: String, add: [String], remove: [String]) {
         var entry = labelChanges[id] ?? ([], [])
@@ -36,7 +41,7 @@ extension AccountSync {
     /// the visible mailboxes are resynced instead.
     func incrementalSync(from startID: UInt64, announce: Bool = true) async throws {
         _ = try await syncLabels()
-        var digest = HistoryDigest(lastHistoryID: startID)
+        var digest = HistoryDigest(lastHistoryID: startID, startHistoryID: startID)
         var token: String?
         do {
             repeat {
@@ -47,6 +52,7 @@ extension AccountSync {
                 token = page.nextPageToken
             } while token != nil
         } catch GmailError.historyExpired {
+            revealCycle()
             try await reconcile()
             return
         }
@@ -54,6 +60,14 @@ extension AccountSync {
     }
 
     private func apply(_ digest: HistoryDigest, announce: Bool) async throws {
+        // An idle poll: nothing to store, announce or publish.
+        if digest.isEmpty {
+            if digest.lastHistoryID != digest.startHistoryID {
+                try await store.setSyncState(SyncState(accountID: accountID, historyID: digest.lastHistoryID, updatedAt: clock.now()))
+            }
+            return
+        }
+        revealCycle()
         var affected = Set<String>()
         var newlyKnown: Set<String> = []
         for id in digest.added.keys where !digest.deleted.contains(id) {
