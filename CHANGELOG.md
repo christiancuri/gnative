@@ -3,6 +3,14 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.0
+
+- **Smoother list**: the message list no longer reloads every row on each update; scrolling while mail syncs stays responsive and idle CPU use drops sharply.
+- **Sync status**: the footer no longer gets stuck on "Syncing 100 of 100"; it returns to "Synced" after each load, error or cancel.
+- **Each account keeps its place**: every account (and All accounts) remembers its mailbox, label, open conversation, filter, sort and search, also across launches.
+- **Add Account can be cancelled**: closing the Google tab no longer leaves the button stuck; Cancel, Open the page again and a 5-minute timeout.
+- **Remote images**: images load normally; they stay blocked in Spam (and everywhere if you turn on Prevent remote images). Known trackers are still blocked.
+
 ## 0.2.0
 
 - **Swift rewrite**: gnative is now a 100% native Swift app (SwiftUI + AppKit), replacing the Rust build.
