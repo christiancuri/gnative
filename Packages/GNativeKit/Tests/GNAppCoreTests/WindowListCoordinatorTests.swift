@@ -24,6 +24,8 @@ import Testing
 
         // Mail arrives in B: the update names only B, and the window does not touch A's list or selection.
         harness.gmail("bob@example.test").addMessage(thread: "b-new", id: "m-b-new", subject: "Fictitious hello", from: "dana@example.test")
+        // Updates are coalesced (SW-73): let the ones from adding the accounts go out before listening.
+        try await Task.sleep(for: .milliseconds(250))
         let log = UpdateLog(source.updates())
         let syncB = try #require(await harness.services.sync(for: accountB.id))
         await syncB.syncNow()

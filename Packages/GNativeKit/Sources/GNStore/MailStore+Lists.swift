@@ -2,8 +2,44 @@ import Foundation
 import GNCore
 import GRDB
 
+/// Who wrote and who received the newest message of a thread: what a list row shows, without loading the thread's messages.
+public struct ThreadEnds: Hashable, Sendable {
+    public var from: EmailAddress?
+    public var firstRecipient: EmailAddress?
+}
+
 extension MailStore {
     // MARK: Mailbox lists
+
+    /// The sender and first recipient of the newest message of each thread, in one query per 500 threads (a list of 1 000 rows used
+    /// to read each thread's messages one by one). Threads that are not in the store are left out.
+    public func threadEnds(accountID: AccountID, threadIDs: [String]) async throws -> [String: ThreadEnds] {
+        try await writer.read { db in
+            var found: [String: ThreadEnds] = [:]
+            for start in stride(from: 0, to: threadIDs.count, by: 500) {
+                let chunk = Array(threadIDs[start..<min(start + 500, threadIDs.count)])
+                let rows = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT t.id AS thread_id, m.from_name AS from_name, m.from_email AS from_email, m.to_json AS to_json
+                    FROM threads t JOIN messages m ON m.pk = (
+                        SELECT m2.pk FROM messages m2 WHERE m2.thread_pk = t.pk ORDER BY m2.internal_date DESC, m2.pk DESC LIMIT 1
+                    )
+                    WHERE t.account_id = ? AND t.id IN (\(databaseQuestionMarks(count: chunk.count)))
+                    """,
+                    arguments: StatementArguments([accountID.rawValue] + chunk)
+                )
+                for row in rows {
+                    let fromEmail: String? = row["from_email"]
+                    let recipients = Self.decode([EmailAddress].self, from: row["to_json"], default: [])
+                    found[row["thread_id"]] = ThreadEnds(
+                        from: fromEmail.map { EmailAddress(name: row["from_name"], email: $0) }, firstRecipient: recipients.first
+                    )
+                }
+            }
+            return found
+        }
+    }
 
     private static let threadColumns = """
     t.pk AS pk, t.id AS id, t.account_id AS account_id, t.history_id AS history_id, t.subject AS subject, t.snippet AS snippet,

@@ -8,6 +8,15 @@ enum ThreadListItem: Hashable {
     case row(ThreadRow)
     case narrow([String])
 
+    /// Stable across reloads: what lets the table tell a changed row from a new one.
+    var id: String {
+        switch self {
+        case let .title(title): "title:\(title)"
+        case let .row(row): "row:\(row.key.accountID.rawValue)/\(row.key.threadID)"
+        case .narrow: "narrow"
+        }
+    }
+
     var height: CGFloat {
         switch self {
         case .title: 28
@@ -77,20 +86,43 @@ struct ThreadListView: NSViewRepresentable {
         var parent: ThreadListView?
         weak var table: GNTableView?
         private var items: [ThreadListItem] = []
-        private var lastSignature: Int?
+        /// What each row was last drawn with (its item and selection state), to tell which rows to redraw.
+        private var entries: [ListEntry] = []
+        private var lastContext: ListContext?
 
+        /// Applies the new list as a difference: rows that are new or gone are inserted or removed, rows whose content or selection
+        /// changed are redrawn, and the rest are left alone. A full `reloadData` rebuilt every visible cell on each update, and with
+        /// `now` in the signature it did so on every SwiftUI pass.
         func update(with new: ThreadListView) {
             parent = new
-            var hasher = Hasher()
-            hasher.combine(new.items)
-            hasher.combine(new.selected)
-            hasher.combine(new.now)
-            hasher.combine(new.searchTerm)
-            let signature = hasher.finalize()
-            guard signature != lastSignature else { return }
-            lastSignature = signature
+            let context = ListContext(minute: Int(new.now.timeIntervalSinceReferenceDate / 60), searchTerm: new.searchTerm)
+            let fresh = ListEntry.entries(for: new.items, selected: new.selected)
+            guard let table else { return }
+            if context != lastContext {
+                lastContext = context
+                items = new.items
+                entries = fresh
+                table.reloadData()
+                return
+            }
+            guard fresh != entries else {
+                items = new.items
+                return
+            }
+            let difference = fresh.difference(from: entries) { $0.id == $1.id }
+            let previous = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             items = new.items
-            table?.reloadData()
+            entries = fresh
+            let redraw = IndexSet(fresh.indices.filter { index in previous[fresh[index].id].map { $0 != fresh[index] } ?? false })
+            table.beginUpdates()
+            for change in difference {
+                switch change {
+                case let .remove(offset, _, _): table.removeRows(at: IndexSet(integer: offset), withAnimation: [])
+                case let .insert(offset, _, _): table.insertRows(at: IndexSet(integer: offset), withAnimation: [])
+                }
+            }
+            table.endUpdates()
+            if !redraw.isEmpty { table.reloadData(forRowIndexes: redraw, columnIndexes: IndexSet(integer: 0)) }
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int { items.count }
@@ -197,6 +229,27 @@ struct ThreadListView: NSViewRepresentable {
             parent?.actions.swipe(thread.key, delta)
         }
     }
+}
+
+/// A row of the table as drawn: the item and whether it is selected (1) or checked (2).
+struct ListEntry: Hashable {
+    var id: String
+    var item: ThreadListItem
+    var mark: Int
+
+    static func entries(for items: [ThreadListItem], selected: Set<ThreadKey>) -> [ListEntry] {
+        items.map { item in
+            var mark = 0
+            if case let .row(row) = item, selected.contains(row.key) { mark = selected.count == 1 ? 1 : 2 }
+            return ListEntry(id: item.id, item: item, mark: mark)
+        }
+    }
+}
+
+/// What forces every cell to be drawn again: a new minute (relative dates) or another search term (highlight).
+struct ListContext: Equatable {
+    var minute: Int
+    var searchTerm: String
 }
 
 final class HostingCell: NSTableCellView {

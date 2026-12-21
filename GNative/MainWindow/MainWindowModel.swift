@@ -58,6 +58,7 @@ final class MainWindowModel {
     var sidebarHidden = false
     var readerHidden = false
     @ObservationIgnored private var scoped: VisibleAccountsDataSource?
+    @ObservationIgnored private var exhaustedList: LoadMoreKey?
 
     enum ReaderPanel: Equatable { case move, labels }
 
@@ -222,10 +223,7 @@ final class MainWindowModel {
     /// view (`WindowListCoordinator`), so mail arriving for another account changes nothing on screen.
     private func apply(_ update: DataSourceUpdate) async {
         let before = Set(accounts.map(\.id))
-        accounts = await dataSource.accounts()
-        mailboxes = await dataSource.mailboxes()
-        for id in update.changedAccounts { labels[id] = await dataSource.labels(for: id) }
-        syncStatus = await dataSource.syncStatus()
+        await refreshChrome(changed: update.changedAccounts)
         if Set(accounts.map(\.id)) != before {
             selection.setAccounts(accounts.map(\.id))
             routes.prune(keeping: accounts.map(\.id))
@@ -238,16 +236,39 @@ final class MainWindowModel {
         await coordinator?.apply(update)
     }
 
-    /// The next page, when the user scrolls near the end of the list.
+    /// Counters, labels and the footer, written only when they differ: assigning an equal value to an `@Observable` property still
+    /// invalidates every view that reads it, which used to re-render the sidebar, the rail and the list on every sync event.
+    private func refreshChrome(changed: Set<AccountID>) async {
+        let newAccounts = await dataSource.accounts()
+        let newMailboxes = await dataSource.mailboxes()
+        var newLabels: [AccountID: [SidebarLabel]] = [:]
+        for id in changed { newLabels[id] = await dataSource.labels(for: id) }
+        let newStatus = await dataSource.syncStatus()
+        if accounts != newAccounts { accounts = newAccounts }
+        if mailboxes != newMailboxes { mailboxes = newMailboxes }
+        for (id, value) in newLabels where labels[id] != value { labels[id] = value }
+        if syncStatus != newStatus { syncStatus = newStatus }
+    }
+
+    /// The next page, when the user scrolls near the end of the list. Once a list has nothing more to load it stops asking (until a
+    /// refresh), so reaching the end never starts a load-and-reload cycle.
     func loadMore() {
         guard let live, !isLoadingMore, !isSearching else { return }
-        isLoadingMore = true
         let current = query
+        let key = LoadMoreKey(scope: current.scope, mailbox: current.mailbox)
+        guard exhaustedList != key else { return }
+        isLoadingMore = true
         Task { [weak self] in
-            await live.loadMore(for: current)
+            let more = await live.loadMore(for: current)
             await self?.reloadRows()
+            if !more, self?.query.scope == current.scope, self?.query.mailbox == current.mailbox { self?.exhaustedList = key }
             self?.isLoadingMore = false
         }
+    }
+
+    private struct LoadMoreKey: Equatable {
+        var scope: AccountScope
+        var mailbox: MailboxSelection
     }
 
     // MARK: Accounts
@@ -286,6 +307,7 @@ final class MainWindowModel {
 
     func refresh() async {
         isRefreshing = true
+        exhaustedList = nil
         defer { isRefreshing = false }
         if let services {
             await services.syncAll()

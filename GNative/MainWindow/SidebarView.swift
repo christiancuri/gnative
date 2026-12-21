@@ -244,7 +244,7 @@ struct SyncStatusFooter: View {
     private var text: String {
         switch status {
         case .synced: "Synced just now"
-        case let .syncing(done, total): "Syncing \(done) of \(total)"
+        case let .syncing(done, total): total > 0 ? "Syncing \(done) of \(total)" : "Syncing…"
         case let .offline(last):
             last.map { "Offline, last synced \(ThreadDateFormatter.text(for: $0, now: $0, calendar: calendar))" } ?? "Offline"
         case let .failed(message): message

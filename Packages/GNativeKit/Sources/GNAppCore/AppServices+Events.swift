@@ -28,12 +28,15 @@ extension AppServices {
         switch event.kind {
         case let .status(status):
             statuses[account] = status
+            // "N of M" belongs to a download in flight: a status that is not "syncing" ends it, and a new cycle starts without a count.
+            if status != .syncing { progress[account] = nil }
             if case let .idle(last) = status, let last { lastSync[account] = last }
             if case .loginExpired = status { needsLogin.insert(account) } else { needsLogin.remove(account) }
             hub.publish([account])
         case let .progress(done, total):
-            progress[account] = (done, total)
-            if done == total || done % 10 == 0 { hub.publish([account]) }
+            // A finished (or abandoned) download clears its count: the rest of the cycle shows plain "Syncing".
+            progress[account] = done < total ? (done, total) : nil
+            if done >= total || done % 10 == 0 { hub.publish([account]) }
         case let .threadsChanged(threads):
             await retireNotifications(account: account, threads: Set(threads))
             await refreshBadge()
@@ -139,7 +142,8 @@ extension AppServices {
 
     /// The sidebar footer: syncing progress, offline, a failure, or the time of the last sync.
     public func aggregateStatus(now: Date = Date()) -> SyncStatus {
-        let working = accounts.filter { statuses[$0.id] == .syncing }
+        // A page load (`loadMore`) reports progress without a cycle, so an account with a count in flight is working too.
+        let working = accounts.filter { statuses[$0.id] == .syncing || progress[$0.id] != nil }
         if !working.isEmpty {
             let done = working.reduce(0) { $0 + (progress[$1.id]?.done ?? 0) }
             let total = working.reduce(0) { $0 + (progress[$1.id]?.total ?? 0) }

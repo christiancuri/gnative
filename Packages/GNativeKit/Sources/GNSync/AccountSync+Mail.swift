@@ -110,6 +110,8 @@ extension AccountSync {
         var stored: [String] = []
         var done = 0
         var next = 0
+        // An error or a cancellation leaves the count short: tell the UI the download is over so it never shows a stale "N of M".
+        defer { if done < threadIDs.count { emit(.progress(done: threadIDs.count, total: threadIDs.count)) } }
         let client = self.client
         try await withThrowingTaskGroup(of: GmailThread?.self) { group in
             func launch() {

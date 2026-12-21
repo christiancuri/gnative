@@ -97,10 +97,10 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
         } else {
             found = await mailboxThreads(query, accounts: accounts, snoozes: snoozes)
         }
-        var rows: [ThreadRow] = []
-        for thread in found where Self.passes(thread, filter: query.filter) {
-            rows.append(await row(thread, query: query, pins: pins, snoozes: snoozes, chip: chips))
-        }
+        let shown = found.filter { Self.passes($0, filter: query.filter) }
+        let ends = await threadEnds(of: shown)
+        let context = RowContext(query: query, pins: pins, snoozes: snoozes, chip: chips)
+        let rows = shown.map { row($0, ends: ends[ThreadKey(accountID: $0.accountID, threadID: $0.id)], context: context) }
         let oldestFirst = query.sort == .oldest
         return rows.sorted { MailSelectionModel.listOrder($0, $1, oldestFirst: oldestFirst) }
     }
@@ -184,8 +184,13 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
             guard let labelID = Self.labelID(of: query.mailbox) else { continue }
             let local = (try? await store.threads(in: .label(account, labelID), limit: newLimit).threads.count) ?? 0
             if local >= newLimit { more = true; continue }
-            if let page = try? await services.sync(for: account)?.loadMore(mailbox: labelID) { more = more || page.hasMore }
-            hub.publish([account])
+            if let page = try? await services.sync(for: account)?.loadMore(mailbox: labelID) {
+                more = more || page.hasMore
+                // An exhausted mailbox loads nothing: no update, or the list would reload for nothing every time it is scrolled to the end.
+                if !page.threadIDs.isEmpty { hub.publish([account]) }
+            } else {
+                more = true
+            }
         }
         return more
     }
@@ -217,12 +222,33 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
         return dates
     }
 
-    private func row(_ thread: MailThread, query: ThreadQuery, pins: Set<ThreadKey>, snoozes: [ThreadKey: Date], chip: Bool) async -> ThreadRow {
+    /// The newest message's sender and recipient of each thread, one query per account.
+    private func threadEnds(of threads: [MailThread]) async -> [ThreadKey: ThreadEnds] {
+        var byAccount: [AccountID: [String]] = [:]
+        for thread in threads { byAccount[thread.accountID, default: []].append(thread.id) }
+        var result: [ThreadKey: ThreadEnds] = [:]
+        for (account, ids) in byAccount {
+            for (id, ends) in (try? await store.threadEnds(accountID: account, threadIDs: ids)) ?? [:] {
+                result[ThreadKey(accountID: account, threadID: id)] = ends
+            }
+        }
+        return result
+    }
+
+    /// What every row of one list shares.
+    private struct RowContext {
+        var query: ThreadQuery
+        var pins: Set<ThreadKey>
+        var snoozes: [ThreadKey: Date]
+        var chip: Bool
+    }
+
+    private func row(_ thread: MailThread, ends: ThreadEnds?, context: RowContext) -> ThreadRow {
+        let (query, pins, snoozes, chip) = (context.query, context.pins, context.snoozes, context.chip)
         let key = ThreadKey(accountID: thread.accountID, threadID: thread.id)
         let isDraft = thread.labelIDs.contains(SystemLabel.draft)
         let showsRecipient = isDraft || (Self.labelID(of: query.mailbox) == SystemLabel.sent)
-        let last = (try? await store.messages(accountID: thread.accountID, threadID: thread.id))?.last
-        let person = showsRecipient ? last?.to.first : (last?.from ?? thread.participants.first)
+        let person = showsRecipient ? ends?.firstRecipient : (ends?.from ?? thread.participants.first)
         return ThreadRow(
             key: key,
             senderName: person.map { $0.name ?? $0.email } ?? "",

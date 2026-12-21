@@ -109,7 +109,8 @@ public final class MailSelectionModel {
 
     /// Replaces the visible list (scope, mailbox, filter or search changed). Drops selected threads that are gone.
     public func setRows(_ newRows: [ThreadRow]) {
-        rows = newRows
+        // Equal rows are not assigned: it would re-render the list for nothing.
+        if rows != newRows { rows = newRows }
         pruneSelection()
     }
 
@@ -121,7 +122,8 @@ public final class MailSelectionModel {
         let kept = rows.filter { !relevant.contains($0.key.accountID) }
         let incoming = fresh.filter { relevant.contains($0.key.accountID) }
         let oldestFirst = sort == .oldest
-        rows = (kept + incoming).sorted { Self.listOrder($0, $1, oldestFirst: oldestFirst) }
+        let merged = (kept + incoming).sorted { Self.listOrder($0, $1, oldestFirst: oldestFirst) }
+        if rows != merged { rows = merged }
         pruneSelection()
         return true
     }
@@ -135,7 +137,8 @@ public final class MailSelectionModel {
 
     private func pruneSelection() {
         let present = Set(rows.map(\.key))
-        selected.formIntersection(present)
+        let kept = selected.intersection(present)
+        if kept != selected { selected = kept }
         if let focused, !present.contains(focused) { self.focused = selected.first }
         if let anchor, !present.contains(anchor) { self.anchor = selected.first }
     }

@@ -15,8 +15,22 @@ public enum AppServicesError: Error, Equatable {
 }
 
 /// Fans data source updates out to every subscriber. An update names the accounts whose data moved, nothing else.
+///
+/// Updates are coalesced: the first one goes out at once, and the ones that follow within `interval` leave together as a single update
+/// naming the union of their accounts. A page download publishes dozens of events (progress, threads, status); each used to rebuild the
+/// window's counters and list, so the main thread never caught up.
 final class UpdateHub: Sendable {
+    private struct Pending {
+        var accounts: Set<AccountID> = []
+        var lastFlush: ContinuousClock.Instant?
+        var scheduled = false
+    }
+
     private let continuations = Mutex<[UUID: AsyncStream<DataSourceUpdate>.Continuation]>([:])
+    private let pending = Mutex(Pending())
+    private let interval: Duration
+
+    init(interval: Duration = .milliseconds(80)) { self.interval = interval }
 
     func stream() -> AsyncStream<DataSourceUpdate> {
         AsyncStream { continuation in
@@ -30,6 +44,38 @@ final class UpdateHub: Sendable {
 
     func publish(_ accounts: Set<AccountID>) {
         guard !accounts.isEmpty else { return }
+        let now = ContinuousClock.now
+        let action: (flush: Set<AccountID>?, wait: Duration?) = pending.withLock { state in
+            state.accounts.formUnion(accounts)
+            if state.scheduled { return (nil, nil) }
+            if let last = state.lastFlush, now - last < interval {
+                state.scheduled = true
+                return (nil, interval - (now - last))
+            }
+            state.lastFlush = now
+            defer { state.accounts = [] }
+            return (state.accounts, nil)
+        }
+        if let flush = action.flush { deliver(flush) }
+        if let wait = action.wait {
+            Task { [weak self] in
+                try? await Task.sleep(for: wait)
+                self?.flushScheduled()
+            }
+        }
+    }
+
+    private func flushScheduled() {
+        let flush: Set<AccountID> = pending.withLock { state in
+            state.scheduled = false
+            state.lastFlush = .now
+            defer { state.accounts = [] }
+            return state.accounts
+        }
+        if !flush.isEmpty { deliver(flush) }
+    }
+
+    private func deliver(_ accounts: Set<AccountID>) {
         let targets = continuations.withLock { Array($0.values) }
         for continuation in targets { continuation.yield(DataSourceUpdate(changedAccounts: accounts)) }
     }
