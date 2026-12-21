@@ -1,0 +1,38 @@
+import Foundation
+import GNCore
+
+public struct SyncConfig: Sendable {
+    /// Threads per page, for every mailbox (the initial sync and each "load more").
+    public var pageSize = 50
+    /// Polling interval. 60 s with or without push (the legacy value): push brings changes in seconds, polling is the net.
+    public var pollInterval: TimeInterval = 60
+    /// Wait between a user action and its upload: consecutive actions share a batch and Undo inside it never touches the network.
+    public var flushDelay: TimeInterval = 0.75
+    /// First wait after a transient upload failure; doubles up to `maxFlushBackoff`.
+    public var flushBackoff: TimeInterval = 2
+    public var maxFlushBackoff: TimeInterval = 60
+    /// Attempts at an action before it is reverted.
+    public var maxActionAttempts = 8
+    public var sendBackoff: TimeInterval = 5
+    public var maxSendAttempts = 5
+    /// A scheduled send that goes out this long after its time is reported as late.
+    public var lateSendThreshold: TimeInterval = 300
+    public var contactsInterval: TimeInterval = 30 * 60
+    public var draftsInterval: TimeInterval = 5 * 60
+    /// Pub/Sub topic for `users.watch`; `nil` keeps push off.
+    public var watchTopic: String?
+    public var watchRenewInterval: TimeInterval = 24 * 3_600
+    /// Mailboxes the first sync downloads (the others load when first opened).
+    public var initialMailboxes: [String] = [SystemLabel.inbox]
+    /// Threads downloaded at the same time.
+    public var downloadConcurrency = 6
+
+    public init() {}
+
+    /// The polling interval, clamped to the 30 to 60 s the plan allows.
+    public func withPollInterval(_ interval: TimeInterval) -> SyncConfig {
+        var copy = self
+        copy.pollInterval = min(max(interval, 30), 60)
+        return copy
+    }
+}
