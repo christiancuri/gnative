@@ -3,6 +3,12 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.7
+
+- **No more endless "Syncing…"**: when Gmail's rate limit is hit, the whole account pauses for the time Gmail asks, what you are doing goes first when it resumes, and background downloads wait a few minutes. The footer says "Gmail limit reached — retrying in Ns" or "Waiting for Gmail…" instead of a bare "Syncing…". Every sync step now has a deadline and fails visibly instead of hanging.
+- **Preview the code pop-up**: a Preview button in Settings › General › Sign-in Codes shows the pop-up with an example code, and it moves live as you change the position or distance.
+- **Diagnostics**: privacy-safe logs (no subjects, addresses or content) to find sync problems.
+
 ## 0.3.6
 
 - **Dark mode catches every hard-to-read email**: after a message renders, gnative checks the colours the text actually ended up with and lightens anything too dark for its background, including colours set with transparency, CSS classes or variables. Message scripts stay off, and the check runs isolated from the email.
