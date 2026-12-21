@@ -90,7 +90,15 @@ public actor PushClient {
     public func start() {
         guard runner == nil else { return }
         stopRequested = false
-        runner = Task { [weak self] in await self?.run() }
+        runner = Task { [weak self] in
+            await self?.run()
+            await self?.runEnded()
+        }
+    }
+
+    /// The loop ended by itself (the relay refused for good): `start()` may run it again.
+    private func runEnded() {
+        runner = nil
     }
 
     /// Closes the connection for good and finishes `signals`.

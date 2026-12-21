@@ -195,6 +195,27 @@ private final class FakePushTransport: PushTransport {
     }
 }
 
+/// A relay that refuses the first connections (403: the client stops for good), then accepts.
+private final class RefusingPushTransport: PushTransport {
+    let attempts = Mutex(0)
+    let refusals: Int
+    let accepted = Mutex<[FakePushConnection]>([])
+
+    init(refusals: Int) { self.refusals = refusals }
+
+    func connect(url: URL, bearer: String) async throws -> any PushConnection {
+        let attempt = attempts.withLock { count -> Int in
+            count += 1
+            return count
+        }
+        if attempt <= refusals { throw PushTransportError.rejected(status: 403, retryAfter: nil) }
+        let connection = FakePushConnection()
+        connection.feed.yield(#"{"type":"ready","protocol":1}"#)
+        accepted.withLock { $0.append(connection) }
+        return connection
+    }
+}
+
 @Suite struct CoordinatorTests {
     /// A clock whose sleeps last longer than any test: only wakes start cycles.
     private let quiet = SyncClock(now: { Date(timeIntervalSince1970: 1_700_000_000) }, sleep: { _ in try await Task.sleep(for: .seconds(3_600)) })
@@ -292,6 +313,49 @@ private final class FakePushTransport: PushTransport {
         let connection = try #require(transport.connections.withLock { $0.first })
         connection.feed.yield(#"{"type":"gmail.changed","historyId":"123456"}"#)
         #expect(await log.wait { $0.contains { $0.kind == .threadsChanged(["pushed"]) } })
+        await coordinator.shutdown()
+    }
+
+    /// Waits last 20 ms: the poll loop and the restart timer both run quickly.
+    private let fast = SyncClock(now: { Date(timeIntervalSince1970: 1_700_000_000) }, sleep: { _ in try await Task.sleep(for: .milliseconds(20)) })
+
+    @Test func aRelayThatRefusesPushLeavesPollingWorking() async throws {
+        let store = try MailStore.inMemory()
+        let a = try await Env(id: "acc-a", email: "alice@example.test", store: store)
+        a.seed(1)
+        let transport = RefusingPushTransport(refusals: .max)
+        let coordinator = SyncCoordinator(store: store, transport: transport, deviceID: "dev", clock: fast, pushRestartAfter: 3_600)
+        let log = EventLog(coordinator.events)
+        await coordinator.add(a.account, services: services(a, topic: "projects/example/topics/gmail", token: true))
+        #expect(await log.wait { $0.contains { $0.kind == .threadsChanged(["t0"]) } })
+        a.gmail.addMessage(thread: "polled", id: "m-polled")
+        #expect(await log.wait { $0.contains { $0.kind == .threadsChanged(["polled"]) } })
+        #expect(transport.attempts.withLock { $0 } >= 1)
+        await coordinator.shutdown()
+    }
+
+    @Test func aClientThatStoppedForGoodIsStartedAgainLater() async throws {
+        let store = try MailStore.inMemory()
+        let a = try await Env(id: "acc-a", email: "alice@example.test", store: store)
+        a.seed(1)
+        let transport = RefusingPushTransport(refusals: 1)
+        let coordinator = SyncCoordinator(store: store, transport: transport, deviceID: "dev", clock: fast, pushRestartAfter: 0.05)
+        await coordinator.add(a.account, services: services(a, topic: "projects/example/topics/gmail", token: true))
+        let deadline = ContinuousClock.now + .seconds(5)
+        while transport.accepted.withLock({ $0.isEmpty }), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(transport.attempts.withLock { $0 } >= 2)
+        #expect(transport.accepted.withLock { $0.count } == 1)
+        await coordinator.shutdown()
+    }
+
+    @Test func noTopicMeansNoPushClient() async throws {
+        let store = try MailStore.inMemory()
+        let a = try await Env(id: "acc-a", email: "alice@example.test", store: store)
+        let transport = RefusingPushTransport(refusals: 0)
+        let coordinator = SyncCoordinator(store: store, transport: transport, deviceID: "dev", clock: quiet)
+        await coordinator.add(a.account, services: services(a, topic: nil, token: true))
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(transport.attempts.withLock { $0 } == 0)
         await coordinator.shutdown()
     }
 

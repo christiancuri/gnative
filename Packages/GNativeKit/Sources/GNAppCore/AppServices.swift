@@ -121,6 +121,7 @@ public actor AppServices {
     /// is shown as "sign-in expired" and does not sync until `reauthenticate`.
     public func start() async throws {
         startPump()
+        if configuration.monitorsSystem { await coordinator.startMonitoringSystem() }
         accounts = preferences.ordered(try await store.accounts()) { $0.id }
         for account in accounts { await launch(account) }
         await refreshBadge()

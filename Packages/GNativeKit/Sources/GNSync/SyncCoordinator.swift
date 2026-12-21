@@ -38,6 +38,7 @@ public actor SyncCoordinator {
     private let transport: any PushTransport
     private let deviceID: String
     private let clock: SyncClock
+    private let pushRestartAfter: TimeInterval
     private let eventContinuation: AsyncStream<SyncEvent>.Continuation
     private let stateContinuation: AsyncStream<GlobalSyncState>.Continuation
 
@@ -57,8 +58,10 @@ public actor SyncCoordinator {
         pushConfig: PushConfig = PushConfig(),
         transport: any PushTransport = URLSessionPushTransport(),
         deviceID: String = DeviceIdentity.stableID(),
-        clock: SyncClock = .system
+        clock: SyncClock = .system,
+        pushRestartAfter: TimeInterval = 600
     ) {
+        self.pushRestartAfter = pushRestartAfter
         self.store = store
         self.pushConfig = pushConfig
         self.transport = transport
@@ -90,7 +93,21 @@ public actor SyncCoordinator {
             let client = PushClient(email: account.email, deviceID: deviceID, config: pushConfig, transport: transport, token: token)
             push = client
             let signals = client.signals
-            tasks.append(Task { for await signal in signals { await Self.handle(signal, sync: sync) } })
+            let restartAfter = pushRestartAfter
+            let sleep = clock.sleep
+            tasks.append(Task {
+                for await signal in signals {
+                    await Self.handle(signal, sync: sync)
+                    // The relay refused the client for good (or another install took the device id): try again later, as the old app
+                    // did. Polling carries the account meanwhile. A stop we asked for is no reason to restart.
+                    if case let .state(.stopped(reason)) = signal, reason != .stopped {
+                        Task {
+                            try? await sleep(restartAfter)
+                            if !Task.isCancelled { await client.start() }
+                        }
+                    }
+                }
+            })
         }
         entries[account.id] = Entry(sync: sync, push: push, tasks: tasks)
         statuses[account.id] = .idle(lastSync: nil)

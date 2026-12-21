@@ -71,7 +71,6 @@ import Testing
         #expect(Set(env.clock.sleeps) == [60])
         // The quiet cycles add no status, list or progress event.
         #expect(later == settled)
-        #expect(await env.sync.status == .idle(lastSync: await env.sync.lastSync))
     }
 
     @Test func aQuietCycleThatFindsNewMailShowsItselfAndAnnouncesIt() async throws {

@@ -64,6 +64,8 @@ public struct AppServicesConfiguration: Sendable {
     public var deviceID: String
     /// Revoke the refresh token at Google when an account is removed (off in tests: no network).
     public var revokeOnRemove: Bool
+    /// Follow network and wake notifications (reconnect push, sync now). On in the app, off in tests.
+    public var monitorsSystem = false
 
     public init(
         store: MailStore,
@@ -92,6 +94,16 @@ public struct AppServicesConfiguration: Sendable {
         revokeOnRemove = true
     }
 
+    /// The `users.watch` topic the app bundle declares (`GNPushTopic` in Info.plist); `nil` when absent or empty, which keeps push off.
+    public static func pushTopic(in bundle: Bundle = .main) -> String? {
+        pushTopic(from: bundle.object(forInfoDictionaryKey: "GNPushTopic"))
+    }
+
+    static func pushTopic(from value: Any?) -> String? {
+        guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
+
     /// The production setup: the default database, the login Keychain, the real notification centre and the Dock badge.
     @MainActor
     public static func live(colors: AccountColorStore, watchTopic: String? = nil) throws -> AppServicesConfiguration {
@@ -111,7 +123,8 @@ public struct AppServicesConfiguration: Sendable {
         )
         configuration.notificationCenter = SystemNotificationCenter()
         configuration.badge = DockBadgeSink()
-        configuration.syncConfig.watchTopic = watchTopic
+        configuration.syncConfig.watchTopic = watchTopic ?? pushTopic()
+        configuration.monitorsSystem = true
         // 25 metadata threads are 1,000 quota units: inside the burst, so the first rows appear at once.
         configuration.syncConfig.firstPageSize = 25
         let domain = configuration.preferences
