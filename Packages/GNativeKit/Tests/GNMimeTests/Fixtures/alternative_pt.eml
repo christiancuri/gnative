@@ -1,0 +1,33 @@
+From: =?UTF-8?Q?Ana_Beltr=C3=A3o?= <ana@example.org>
+To: Sam Tester <sam@example.com>, =?UTF-8?B?Sm9zw6kgU2lsdmE=?= <jose@example.net>
+Cc: carol@example.net
+Reply-To: Ana Replies <replies@example.org>
+Subject: =?UTF-8?Q?Reuni=C3=A3o_de_planejamento?=
+Date: Wed, 04 Oct 2023 09:00:00 +0000
+Message-ID: <alt-pt-1@example.org>
+In-Reply-To: <thread-0@example.org>
+References: <thread-0@example.org> <thread-1@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="000000000000alt"
+
+--000000000000alt
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+Ol=C3=A1 Sam,
+
+A reuni=C3=A3o de planejamento ser=C3=A1 na sexta =C3=A0s 15h. A=C3=A7=C3=
+=A3o necess=C3=A1ria: confirmar presen=C3=A7a.
+
+Abra=C3=A7os,
+Ana
+
+--000000000000alt
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+<div dir=3D"ltr">Ol=C3=A1 Sam,<br><br>A reuni=C3=A3o de planejamento ser=C3=
+=A1 na <b>sexta</b> =C3=A0s 15h. A=C3=A7=C3=A3o necess=C3=A1ria: confirmar =
+presen=C3=A7a.<br><br>Abra=C3=A7os,<br>Ana</div>
+
+--000000000000alt--

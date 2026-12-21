@@ -1,0 +1,10 @@
+From: Ana <ana@example.org>
+To: sam@example.com
+Subject: Windows-1252 body
+Date: Sat, 07 Oct 2023 10:05:00 +0000
+Message-ID: <w1252-1@example.org>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=windows-1252
+Content-Transfer-Encoding: base64
+
+k1NtYXJ0IHF1b3Rlc5QgYW5kIGEgcHJpY2U6IDWA

@@ -1,0 +1,48 @@
+From: Ana Beltrão <ana@example.org>
+To: Sam Tester <sam@example.com>
+Subject: Invitation: Planning meeting
+Date: Tue, 03 Oct 2023 12:00:00 +0000
+Message-ID: <cal-1@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="000000000000mix"
+
+--000000000000mix
+Content-Type: multipart/alternative; boundary="000000000000alt"
+
+--000000000000alt
+Content-Type: text/plain; charset="UTF-8"
+
+You have been invited to Planning meeting.
+
+--000000000000alt
+Content-Type: text/html; charset="UTF-8"
+
+<div dir="ltr">You have been invited to <b>Planning meeting</b>.</div>
+
+--000000000000alt
+Content-Type: text/calendar; charset="UTF-8"; method=REQUEST
+Content-Transfer-Encoding: base64
+
+QkVHSU46VkNBTEVOREFSDQpQUk9ESUQ6LS8vRXhhbXBsZSBDb3JwLy9DYWxlbmRhciAxLjAvL0VO
+DQpWRVJTSU9OOjIuMA0KTUVUSE9EOlJFUVVFU1QNCkJFR0lOOlZFVkVOVA0KVUlEOmV2ZW50LTFA
+ZXhhbXBsZS5vcmcNCkRUU1RBTVA6MjAyMzEwMDNUMTIwMDAwWg0KRFRTVEFSVDoyMDIzMTAxMFQx
+NTAwMDBaDQpEVEVORDoyMDIzMTAxMFQxNjAwMDBaDQpTVU1NQVJZOlBsYW5uaW5nIG1lZXRpbmcN
+Ck9SR0FOSVpFUjtDTj1BbmEgQmVsdHLDo286bWFpbHRvOmFuYUBleGFtcGxlLm9yZw0KQVRURU5E
+RUU7UEFSVFNUQVQ9TkVFRFMtQUNUSU9OO1JTVlA9VFJVRTptYWlsdG86c2FtQGV4YW1wbGUuY29t
+DQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFSDQo=
+
+--000000000000alt--
+--000000000000mix
+Content-Type: application/ics; name="invite.ics"
+Content-Disposition: attachment; filename="invite.ics"
+Content-Transfer-Encoding: base64
+
+QkVHSU46VkNBTEVOREFSDQpQUk9ESUQ6LS8vRXhhbXBsZSBDb3JwLy9DYWxlbmRhciAxLjAvL0VO
+DQpWRVJTSU9OOjIuMA0KTUVUSE9EOlJFUVVFU1QNCkJFR0lOOlZFVkVOVA0KVUlEOmV2ZW50LTFA
+ZXhhbXBsZS5vcmcNCkRUU1RBTVA6MjAyMzEwMDNUMTIwMDAwWg0KRFRTVEFSVDoyMDIzMTAxMFQx
+NTAwMDBaDQpEVEVORDoyMDIzMTAxMFQxNjAwMDBaDQpTVU1NQVJZOlBsYW5uaW5nIG1lZXRpbmcN
+Ck9SR0FOSVpFUjtDTj1BbmEgQmVsdHLDo286bWFpbHRvOmFuYUBleGFtcGxlLm9yZw0KQVRURU5E
+RUU7UEFSVFNUQVQ9TkVFRFMtQUNUSU9OO1JTVlA9VFJVRTptYWlsdG86c2FtQGV4YW1wbGUuY29t
+DQpFTkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFSDQo=
+
+--000000000000mix--

@@ -1,0 +1,132 @@
+{
+  "partId": "",
+  "mimeType": "multipart/alternative",
+  "filename": "",
+  "headers": [
+    {
+      "name": "From",
+      "value": "Brand Team <brand@example.net>"
+    },
+    {
+      "name": "To",
+      "value": "Sam Tester <sam@example.com>"
+    },
+    {
+      "name": "Subject",
+      "value": "Newsletter with inline images"
+    },
+    {
+      "name": "Date",
+      "value": "Thu, 05 Oct 2023 17:30:00 +0000"
+    },
+    {
+      "name": "Message-ID",
+      "value": "<related-1@example.net>"
+    },
+    {
+      "name": "Content-Type",
+      "value": "multipart/alternative; boundary=\"000000000000alt\""
+    }
+  ],
+  "body": {
+    "size": 0
+  },
+  "parts": [
+    {
+      "partId": "0",
+      "mimeType": "text/plain",
+      "filename": "",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "text/plain; charset=\"UTF-8\""
+        }
+      ],
+      "body": {
+        "size": 33,
+        "data": "U2VlIG91ciBsb2dvOiBbaW1hZ2U6IExvZ29dDQpUaGFua3MhDQo"
+      }
+    },
+    {
+      "partId": "1",
+      "mimeType": "multipart/related",
+      "filename": "",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "multipart/related; boundary=\"000000000000rel\""
+        }
+      ],
+      "body": {
+        "size": 0
+      },
+      "parts": [
+        {
+          "partId": "1.0",
+          "mimeType": "text/html",
+          "filename": "",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "text/html; charset=\"UTF-8\""
+            }
+          ],
+          "body": {
+            "size": 159,
+            "data": "PGRpdiBkaXI9Imx0ciI-U2VlIG91ciBsb2dvOjxicj48aW1nIHNyYz0iY2lkOmxvZ28xMjNAZXhhbXBsZS5vcmciIGFsdD0iTG9nbyIgd2lkdGg9IjEiIGhlaWdodD0iMSI-PGJyPjxpbWcgc3JjPSJjaWQ6bWlzc2luZzk5OUBleGFtcGxlLm9yZyI-PGJyPlRoYW5rcyE8L2Rpdj4K"
+          }
+        },
+        {
+          "partId": "1.1",
+          "mimeType": "image/png",
+          "filename": "logo.png",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "image/png; name=\"logo.png\""
+            },
+            {
+              "name": "Content-Disposition",
+              "value": "inline; filename=\"logo.png\""
+            },
+            {
+              "name": "Content-ID",
+              "value": "<logo123@example.org>"
+            },
+            {
+              "name": "X-Attachment-Id",
+              "value": "logo123@example.org"
+            }
+          ],
+          "body": {
+            "size": 69,
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4IScHAAK2AQU0pnWqAAAAAElFTkSuQmCC"
+          }
+        },
+        {
+          "partId": "1.2",
+          "mimeType": "image/png",
+          "filename": "unused.png",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "image/png; name=\"unused.png\""
+            },
+            {
+              "name": "Content-Disposition",
+              "value": "inline; filename=\"unused.png\""
+            },
+            {
+              "name": "Content-ID",
+              "value": "<unused456@example.org>"
+            }
+          ],
+          "body": {
+            "attachmentId": "ANGjdJ_unused_id",
+            "size": 69
+          }
+        }
+      ]
+    }
+  ]
+}

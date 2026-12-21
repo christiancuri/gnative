@@ -1,0 +1,45 @@
+From: Brand Team <brand@example.net>
+To: Sam Tester <sam@example.com>
+Subject: Newsletter with inline images
+Date: Thu, 05 Oct 2023 17:30:00 +0000
+Message-ID: <related-1@example.net>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="000000000000alt"
+
+--000000000000alt
+Content-Type: text/plain; charset="UTF-8"
+
+See our logo: [image: Logo]
+Thanks!
+
+--000000000000alt
+Content-Type: multipart/related; boundary="000000000000rel"
+
+--000000000000rel
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: 7bit
+
+<div dir="ltr">See our logo:<br><img src="cid:logo123@example.org" alt="Logo" width="1" height="1"><br><img src="cid:missing999@example.org"><br>Thanks!</div>
+
+--000000000000rel
+Content-Type: image/png; name="logo.png"
+Content-Disposition: inline; filename="logo.png"
+Content-Transfer-Encoding: base64
+Content-ID: <logo123@example.org>
+X-Attachment-Id: logo123@example.org
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4IScHAAK2AQU0pnWq
+AAAAAElFTkSuQmCC
+
+--000000000000rel
+Content-Type: image/png; name="unused.png"
+Content-Disposition: inline; filename="unused.png"
+Content-Transfer-Encoding: base64
+Content-ID: <unused456@example.org>
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQOyEHAAIMAQUtuDZB
+AAAAAElFTkSuQmCC
+
+--000000000000rel--
+
+--000000000000alt--

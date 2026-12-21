@@ -1,0 +1,10 @@
+From: Promo <promo@example.net>
+To: sam@example.com
+Subject: HTML only newsletter
+Date: Mon, 09 Oct 2023 06:00:00 +0000
+Message-ID: <html-1@example.net>
+MIME-Version: 1.0
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: 8bit
+
+<html><head><title>Hi</title><style>p{color:red}</style></head><body><p>Big <b>sale</b> today &amp; tomorrow!</p><p>Caf&eacute; discounts.</p></body></html>

@@ -1,0 +1,169 @@
+{
+  "id": "18b0000000000001",
+  "threadId": "18b0000000000001",
+  "labelIds": [
+    "INBOX",
+    "UNREAD"
+  ],
+  "snippet": "Please see the attached files.",
+  "sizeEstimate": 4321,
+  "payload": {
+    "partId": "",
+    "mimeType": "multipart/mixed",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Ana Beltrão <ana@example.org>"
+      },
+      {
+        "name": "To",
+        "value": "Sam Tester <sam@example.com>"
+      },
+      {
+        "name": "Subject",
+        "value": "Documents attached"
+      },
+      {
+        "name": "Date",
+        "value": "Fri, 06 Oct 2023 08:15:00 -0300"
+      },
+      {
+        "name": "Message-ID",
+        "value": "<att-1@example.org>"
+      },
+      {
+        "name": "MIME-Version",
+        "value": "1.0"
+      },
+      {
+        "name": "Content-Type",
+        "value": "multipart/mixed; boundary=\"000000000000mix\""
+      }
+    ],
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "partId": "0",
+        "mimeType": "multipart/alternative",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "multipart/alternative; boundary=\"000000000000alt\""
+          }
+        ],
+        "body": {
+          "size": 0
+        },
+        "parts": [
+          {
+            "partId": "0.0",
+            "mimeType": "text/plain",
+            "filename": "",
+            "headers": [
+              {
+                "name": "Content-Type",
+                "value": "text/plain; charset=\"UTF-8\""
+              }
+            ],
+            "body": {
+              "size": 32,
+              "data": "UGxlYXNlIHNlZSB0aGUgYXR0YWNoZWQgZmlsZXMuDQo"
+            }
+          },
+          {
+            "partId": "0.1",
+            "mimeType": "text/html",
+            "filename": "",
+            "headers": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=\"UTF-8\""
+              }
+            ],
+            "body": {
+              "size": 53,
+              "data": "PGRpdiBkaXI9Imx0ciI-UGxlYXNlIHNlZSB0aGUgYXR0YWNoZWQgZmlsZXMuPC9kaXY-DQo"
+            }
+          }
+        ]
+      },
+      {
+        "partId": "1",
+        "mimeType": "application/pdf",
+        "filename": "report.pdf",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/pdf; name=\"report.pdf\""
+          },
+          {
+            "name": "Content-Disposition",
+            "value": "attachment; filename=\"report.pdf\""
+          },
+          {
+            "name": "Content-Transfer-Encoding",
+            "value": "base64"
+          },
+          {
+            "name": "X-Attachment-Id",
+            "value": "f_abc"
+          }
+        ],
+        "body": {
+          "attachmentId": "ANGjdJ_pdf_attachment_id",
+          "size": 77
+        }
+      },
+      {
+        "partId": "2",
+        "mimeType": "text/plain",
+        "filename": "notas.txt",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "text/plain; charset=\"ISO-8859-1\"; name=\"notas.txt\""
+          },
+          {
+            "name": "Content-Disposition",
+            "value": "attachment; filename=\"notas.txt\""
+          },
+          {
+            "name": "Content-Transfer-Encoding",
+            "value": "quoted-printable"
+          }
+        ],
+        "body": {
+          "attachmentId": "ANGjdJ_txt_attachment_id",
+          "size": 48
+        }
+      },
+      {
+        "partId": "3",
+        "mimeType": "image/png",
+        "filename": "relatório final.png",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "image/png; name=\"=?UTF-8?Q?relat=C3=B3rio_final.png?=\""
+          },
+          {
+            "name": "Content-Disposition",
+            "value": "attachment; filename*=UTF-8''relat%C3%B3rio%20final.png"
+          },
+          {
+            "name": "Content-Transfer-Encoding",
+            "value": "base64"
+          }
+        ],
+        "body": {
+          "attachmentId": "ANGjdJ_png_attachment_id",
+          "size": 69
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+From: Ana Beltrão <ana@example.org>
+To: Sam Tester <sam@example.com>
+Subject: Documents attached
+Date: Fri, 06 Oct 2023 08:15:00 -0300
+Message-ID: <att-1@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="000000000000mix"
+
+--000000000000mix
+Content-Type: multipart/alternative; boundary="000000000000alt"
+
+--000000000000alt
+Content-Type: text/plain; charset="UTF-8"
+
+Please see the attached files.
+
+--000000000000alt
+Content-Type: text/html; charset="UTF-8"
+
+<div dir="ltr">Please see the attached files.</div>
+
+--000000000000alt--
+--000000000000mix
+Content-Type: application/pdf; name="report.pdf"
+Content-Disposition: attachment; filename="report.pdf"
+Content-Transfer-Encoding: base64
+X-Attachment-Id: f_abc
+
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAv
+Um9vdCAxIDAgUiA+PgolJUVPRgo=
+
+--000000000000mix
+Content-Type: text/plain; charset="ISO-8859-1"; name="notas.txt"
+Content-Disposition: attachment; filename="notas.txt"
+Content-Transfer-Encoding: quoted-printable
+
+Notas da reuni=E3o: a=E7=E3o, cora=E7=E3o, n=E3o esquecer.
+
+--000000000000mix
+Content-Type: image/png; name="=?UTF-8?Q?relat=C3=B3rio_final.png?="
+Content-Disposition: attachment; filename*=UTF-8''relat%C3%B3rio%20final.png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQkzsBAAFiAQURG6Mh
+AAAAAElFTkSuQmCC
+
+--000000000000mix--

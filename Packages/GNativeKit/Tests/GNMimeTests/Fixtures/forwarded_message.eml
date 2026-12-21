@@ -1,0 +1,29 @@
+From: Ana Beltrão <ana@example.org>
+To: Sam Tester <sam@example.com>
+Subject: Fwd: Original subject
+Date: Mon, 02 Oct 2023 09:00:00 +0000
+Message-ID: <fwd-1@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="000000000000mix"
+
+--000000000000mix
+Content-Type: text/plain; charset="UTF-8"
+
+FYI, see the attached message.
+
+--000000000000mix
+Content-Type: message/rfc822; name="Original subject.eml"
+Content-Disposition: attachment; filename="Original subject.eml"
+Content-Transfer-Encoding: 7bit
+
+From: Bob <bob@example.net>
+To: Ana <ana@example.org>
+Subject: Original subject
+Date: Mon, 02 Oct 2023 08:00:00 +0000
+Message-ID: <inner-1@example.net>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="us-ascii"
+
+The original message body.
+
+--000000000000mix--
