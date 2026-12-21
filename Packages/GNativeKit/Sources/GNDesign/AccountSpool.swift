@@ -1,0 +1,232 @@
+import SwiftUI
+
+public enum AccountSpoolKind: Hashable, Sendable {
+    /// One account: its colour and the initial drawn on the disc.
+    case account(AccountTint, initial: String)
+    /// "All accounts": three interlaced rings in the colours of the first accounts.
+    case all([AccountTint])
+    /// The dashed "+" item.
+    case add
+}
+
+public enum AccountSpoolStatus: Hashable, Sendable {
+    case normal
+    /// First sync: an arc in the account colour runs around the spool.
+    case syncing
+    /// Every spool at 60%.
+    case offline
+    /// 45%, dashed `danger` ring and a "!" pill.
+    case signInExpired
+}
+
+/// The account "spool" of the account rail (HANDOFF §3 and HANDOFF-3 §2.4): a 40 px disc with
+/// concentric rings and the account initial. Laid out in a 76 pt rail cell, 50 pt high.
+public struct AccountSpool: View {
+    private let kind: AccountSpoolKind
+    private let status: AccountSpoolStatus
+    private let isActive: Bool
+    private let unread: Int
+
+    public init(_ kind: AccountSpoolKind, status: AccountSpoolStatus = .normal, isActive: Bool = false, unread: Int = 0) {
+        self.kind = kind
+        self.status = status
+        self.isActive = isActive
+        self.unread = unread
+    }
+
+    /// Counter text: 1...99, then "99+"; nothing at zero.
+    public static func counterText(_ count: Int) -> String? {
+        if count <= 0 { return nil }
+        return count > 99 ? "99+" : String(count)
+    }
+
+    private var discOpacity: Double {
+        switch status {
+        case .signInExpired: 0.45
+        case .offline: 0.6
+        case .normal, .syncing: 1
+        }
+    }
+
+    public var body: some View {
+        ZStack(alignment: .leading) {
+            if isActive {
+                Capsule()
+                    .fill(GNToken.text.color)
+                    .frame(width: 4, height: 30)
+                    .frame(width: GNSize.rail, alignment: .leading)
+                    .offset(x: -2)
+            }
+            spool
+                .frame(width: GNSize.rail, height: GNSize.spoolActiveRing)
+        }
+        .frame(width: GNSize.rail, height: GNSize.spoolActiveRing)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var spool: some View {
+        ZStack {
+            if isActive {
+                Circle()
+                    .strokeBorder(GNToken.text.color, lineWidth: 2)
+                    .frame(width: GNSize.spoolActiveRing, height: GNSize.spoolActiveRing)
+            }
+            disc
+                .opacity(discOpacity)
+            if status == .signInExpired {
+                Circle()
+                    .strokeBorder(GNToken.danger.color, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                    .frame(width: GNSize.spool + 8, height: GNSize.spool + 8)
+            }
+            if status == .syncing {
+                SyncArc(color: arcColor)
+                    .frame(width: GNSize.spool + 8, height: GNSize.spool + 8)
+            }
+        }
+        .frame(width: GNSize.spoolActiveRing, height: GNSize.spoolActiveRing)
+        .overlay(alignment: .bottomTrailing) { badge.offset(x: 6, y: 2) }
+    }
+
+    private var arcColor: Color {
+        switch kind {
+        case let .account(tint, _): tint.color
+        case let .all(tints): tints.first?.color ?? GNToken.text2.color
+        case .add: GNToken.text2.color
+        }
+    }
+
+    @ViewBuilder private var disc: some View {
+        switch kind {
+        case let .account(tint, initial):
+            SpoolDisc(tints: [tint])
+                .overlay(
+                    Text(initial.prefix(1).uppercased())
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(GNToken.onAcc.color)
+                )
+        case let .all(tints):
+            SpoolDisc(tints: tints)
+        case .add:
+            Circle()
+                .strokeBorder(GNToken.text3.color, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                .frame(width: GNSize.spool, height: GNSize.spool)
+                .overlay(Image(systemName: "plus").font(.system(size: 16, weight: .regular)).foregroundStyle(GNToken.text2.color))
+        }
+    }
+
+    @ViewBuilder private var badge: some View {
+        if status == .signInExpired {
+            CounterPill(text: "!", fill: GNToken.danger.color, foreground: GNToken.onAcc.color)
+        } else if let text = Self.counterText(unread) {
+            CounterPill(text: text, fill: GNToken.bgRail.color, foreground: GNToken.text.color)
+        }
+    }
+
+    private var accessibilityText: String {
+        let base: String
+        switch kind {
+        case let .account(_, initial): base = initial
+        case .all: base = "All accounts"
+        case .add: base = "Add account"
+        }
+        guard let counter = Self.counterText(unread) else { return base }
+        return "\(base), \(counter) unread"
+    }
+}
+
+/// Disc with 2 or 3 concentric rings in the account colour(s). Plain disc when only one colour is
+/// given and the rings would not read; with several colours the rings interlace as conic gradients.
+struct SpoolDisc: View {
+    let tints: [AccountTint]
+
+    var body: some View {
+        ZStack {
+            if tints.count > 1 {
+                ForEach(Array(0..<3), id: \.self) { ring in
+                    let inset = CGFloat(ring) * 4.5 + 2.25
+                    Circle()
+                        .inset(by: inset)
+                        .stroke(conic(offset: Double(ring) / 3), lineWidth: 4.5)
+                }
+                Circle()
+                    .inset(by: 13.5)
+                    .fill(conic(offset: 0))
+            } else if let tint = tints.first {
+                Circle().fill(tint.color)
+                ForEach(Array(0..<3), id: \.self) { ring in
+                    Circle()
+                        .inset(by: CGFloat(ring) * 4.5 + 3.5)
+                        .stroke(ring.isMultiple(of: 2) ? Color.black.opacity(0.14) : Color.white.opacity(0.16), lineWidth: 1.5)
+                }
+            }
+        }
+        .frame(width: GNSize.spool, height: GNSize.spool)
+        .clipShape(Circle())
+    }
+
+    private func conic(offset: Double) -> AngularGradient {
+        let colors = tints.map(\.color)
+        let loop = colors + [colors[0]]
+        return AngularGradient(colors: loop, center: .center, angle: .degrees(offset * 360))
+    }
+}
+
+struct CounterPill: View {
+    let text: String
+    let fill: Color
+    let foreground: Color
+
+    var body: some View {
+        Text(text)
+            .font(GNFont.counter)
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(GNToken.bgRail.color, lineWidth: 1.5))
+    }
+}
+
+struct SyncArc: View {
+    let color: Color
+    @State private var spinning = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: 0.28)
+            .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            .rotationEffect(.degrees(spinning ? 360 : 0))
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) { spinning = true }
+            }
+    }
+}
+
+#Preview("AccountSpool · dark") { AccountSpoolSamples().gnPreview(.dark) }
+#Preview("AccountSpool · light") { AccountSpoolSamples().gnPreview(.light) }
+
+struct AccountSpoolSamples: View {
+    var body: some View {
+        let all: [AccountTint] = [.sampleTomato, .sampleBlue, .sampleCitron]
+        HStack(spacing: 0) {
+            AccountSpool(.all(all), isActive: true, unread: 120)
+            AccountSpool(.account(.sampleTomato, initial: "P"), unread: 2)
+            AccountSpool(.account(.sampleBlue, initial: "N"), isActive: true, unread: 38)
+            AccountSpool(.account(.sampleCitron, initial: "A"), status: .signInExpired)
+            AccountSpool(.account(.sampleGreen, initial: "D"), status: .syncing)
+            AccountSpool(.account(.sampleViolet, initial: "K"), status: .offline, unread: 4)
+            AccountSpool(.add)
+        }
+        .background(GNToken.bgRail.color)
+    }
+}
+
+extension View {
+    func gnPreview(_ scheme: ColorScheme) -> some View {
+        GNSurfaceHost(scheme) { self }
+    }
+}
