@@ -67,7 +67,17 @@ public actor QuotaGovernor {
     private let config: QuotaConfig
     private let clock: GmailClock
     private var theoreticalArrival: TimeInterval = 0
+    /// Where the background lane's own clock stands: it runs at `backgroundShare` of the rate, apart from the shared one.
+    private var backgroundArrival: TimeInterval = 0
+    /// Interactive and bulk calls asleep in `acquire` right now: the background lane never goes ahead of them.
+    private var foregroundWaiting = 0
     private let unlimited: Bool
+    /// The share of the per-minute budget the background lane may use at most.
+    public static let backgroundShare = 0.5
+    /// Units the background lane may spend at once after a pause (about two full threads).
+    public static let backgroundBurstUnits = 240
+    /// How long a background call waits before it looks again at whether the foreground is idle.
+    public static let backgroundPoll: TimeInterval = 0.5
     public private(set) var unitsCharged = 0
 
     public init(config: QuotaConfig = .production, clock: GmailClock = .system) {
@@ -92,6 +102,12 @@ public actor QuotaGovernor {
         guard !unlimited else { return }
         let interval = 60.0 / Double(config.unitsPerMinute)
         let tolerance = Double(config.burstUnits) * interval
+        if QuotaLane.current == .background {
+            try await acquireBackground(units, interval: interval, tolerance: tolerance)
+            return
+        }
+        foregroundWaiting += 1
+        defer { foregroundWaiting -= 1 }
         if QuotaLane.current == .bulk {
             let limit = tolerance * 0.8
             while true {
@@ -110,12 +126,32 @@ public actor QuotaGovernor {
             try await clock.sleep(wait)
         }
     }
+
+    /// The background lane only spends what the foreground leaves unused. It waits while any interactive or bulk call is asleep in `acquire`
+    /// or has a backlog of more than a tenth of the burst reserved, then pays at `backgroundShare` of the rate, so a prefetch can never use
+    /// more than that share of the minute whatever the foreground does. Its units are also booked on the shared clock, so what it spends
+    /// is never spent twice.
+    private func acquireBackground(_ units: Int, interval: TimeInterval, tolerance: TimeInterval) async throws {
+        let idleBacklog = tolerance * 0.1 + 0.001
+        while foregroundWaiting > 0 || theoreticalArrival - clock.now() > idleBacklog {
+            try await clock.sleep(Self.backgroundPoll)
+        }
+        let now = clock.now()
+        let ownInterval = interval / Self.backgroundShare
+        let ownTolerance = Double(Self.backgroundBurstUnits) * ownInterval
+        backgroundArrival = max(backgroundArrival, now) + Double(units) * ownInterval
+        theoreticalArrival = max(theoreticalArrival, now) + Double(units) * interval
+        let wait = backgroundArrival - ownTolerance - now
+        if wait > 0 { try await clock.sleep(wait) }
+    }
 }
 
-/// Who is asking: a sync cycle or an action (`interactive`), or a background page download (`bulk`).
+/// Who is asking: a sync cycle or an action (`interactive`), a page download (`bulk`), or the prefetch of bodies nobody asked for yet
+/// (`background`, the lowest lane).
 public enum QuotaLane: Sendable {
     case interactive
     case bulk
+    case background
 
     @TaskLocal public static var current: QuotaLane = .interactive
 }

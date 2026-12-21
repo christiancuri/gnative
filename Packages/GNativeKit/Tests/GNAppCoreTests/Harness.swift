@@ -95,7 +95,8 @@ final class Harness: Sendable {
 
     init(
         emails: [String] = ["alice@example.test", "bob@example.test"], store existing: MailStore? = nil,
-        signIn override: (@Sendable (String?) async throws -> SignInResult)? = nil, governorClock: GmailClock? = nil
+        signIn override: (@Sendable (String?) async throws -> SignInResult)? = nil, governorClock: GmailClock? = nil,
+        backgroundDownloads: Bool = false
     ) throws {
         store = try existing ?? MailStore.inMemory()
         let suite = "gnative-appcore-tests-\(UUID().uuidString)"
@@ -133,6 +134,8 @@ final class Harness: Sendable {
         configuration.badge = badge
         configuration.pasteboard = pasteboard
         configuration.revokeOnRemove = false
+        // The background prefetch is its own subject (SW-74); the other suites count requests and waits, so it is off unless asked for.
+        configuration.syncConfig.prefetch.isEnabled = { backgroundDownloads }
         services = AppServices(configuration: configuration)
     }
 

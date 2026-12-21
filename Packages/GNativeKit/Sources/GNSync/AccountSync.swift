@@ -20,10 +20,17 @@ public actor AccountSync {
     private let eventContinuation: AsyncStream<SyncEvent>.Continuation
     private let wakeContinuation: AsyncStream<Void>.Continuation
     private var runner: Task<Void, Never>?
-    private var cycleRunning = false
+    var cycleRunning = false
     private var rerunRequested = false
 
     var lastSync: Date?
+    /// The background prefetch of bodies (`AccountSync+Prefetch.swift`).
+    var prefetchTask: Task<Void, Never>?
+    /// Threads the prefetch gave up on this session (gone from Gmail, or failing for good); a relaunch tries them again.
+    var prefetchSkipped: Set<String> = []
+    var lastUserActivity: Date?
+    /// Foreground work in progress (a page load, a conversation being opened): the prefetch waits for it.
+    var foregroundBusy = 0
     var status: AccountSyncStatus = .idle(lastSync: nil)
     var flushFailures = 0
     var lastContactsSync: Date?
@@ -53,8 +60,11 @@ public actor AccountSync {
     /// Stops the loop and finishes `events`. `stopWatch`: also tell Gmail to stop pushing (the account is being removed).
     public func stop(stopWatch: Bool = false) async {
         runner?.cancel()
+        prefetchTask?.cancel()
         _ = await runner?.value
+        _ = await prefetchTask?.value
         runner = nil
+        prefetchTask = nil
         if stopWatch, config.watchTopic != nil { try? await client.stopWatch() }
         eventContinuation.finish()
         wakeContinuation.finish()
@@ -97,6 +107,7 @@ public actor AccountSync {
         try? await store.recoverInterruptedSends()
         while !Task.isCancelled {
             await syncNow()
+            startPrefetch()
             let timeout = await nextTimeout()
             await waitForWake(timeout: timeout)
         }

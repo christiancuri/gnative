@@ -28,6 +28,13 @@ struct PreferencesStorageTests {
         #expect(AccountPreferences().notify == .inbox)
     }
 
+    @Test func theAdvancedPanelSavedBeforeBackgroundDownloadsKeepsItsValuesAndTurnsItOn() throws {
+        let old = Data(#"{"verboseLogging":true,"clientSideSnoozing":true,"adaptiveCacheManagement":false}"#.utf8)
+        let advanced = try JSONDecoder().decode(AdvancedPreferences.self, from: old)
+        #expect(advanced.verboseLogging && advanced.clientSideSnoozing && !advanced.adaptiveCacheManagement)
+        #expect(advanced.downloadInBackground)
+    }
+
     @Test func everyPanelRoundTrips() {
         let storage = PreferencesStorage(defaults: freshDefaults())
         var prefs = AppPreferences()

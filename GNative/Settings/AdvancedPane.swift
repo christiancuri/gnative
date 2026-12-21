@@ -35,6 +35,12 @@ struct AdvancedPane: View {
                         hint: "Automatically manage gnative’s cache, optimizing the balance of speed, locally-available messages, and disk space utilization.",
                         isOn: model.binding(\.advanced.adaptiveCacheManagement)
                     )
+                    SwitchRow(
+                        title: "Download Messages in the Background",
+                        hint: "Reads the messages you have not opened yet in the background, so they are searchable and available offline. "
+                            + "It only uses spare capacity, pauses while you scroll, and stops on low battery or in Low Power Mode.",
+                        isOn: model.binding(\.advanced.downloadInBackground)
+                    )
                     CacheUsageBar(usage: usage, accounts: model.accounts, tint: model.tint(for:))
                     GNSettingsRow("Reset Favorites") {
                         Button("Reset Favorites…") { confirm = .resetFavorites }.buttonStyle(GNSecondaryButtonStyle())

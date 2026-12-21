@@ -47,7 +47,7 @@ final class RecordingClock: Sendable {
 
     @Test func twoAccountsOfSixPagesScrollToTheEndWithoutQuotaStalls() async throws {
         let recording = RecordingClock()
-        let harness = try Harness(governorClock: recording.clock)
+        let harness = try Harness(governorClock: recording.clock, backgroundDownloads: false)
         let alice = try await harness.add("alice@example.test", inbox: 300)
         let bob = try await harness.add("bob@example.test", inbox: 300)
         let source = await harness.services.makeDataSource()

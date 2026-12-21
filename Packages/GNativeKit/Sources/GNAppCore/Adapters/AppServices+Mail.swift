@@ -17,6 +17,11 @@ extension AppServices {
         try? await sync(for: account)?.loadFullThread(id: threadID)
     }
 
+    /// The user scrolled or paged a list: every account's background prefetch stays quiet for a few seconds.
+    public func noteUserActivity() async {
+        for id in await coordinator.accountIDs { await coordinator.sync(for: id)?.noteUserActivity() }
+    }
+
     /// An attachment's bytes: the cached copy, or `attachments.get` (then cached).
     public func attachmentData(account: AccountID, messageID: String, partID: String, attachmentID: String) async throws -> Data {
         if let cached = try? await store.attachmentData(accountID: account, messageID: messageID, partID: partID) { return cached }

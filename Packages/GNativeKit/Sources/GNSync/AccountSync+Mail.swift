@@ -27,6 +27,9 @@ extension AccountSync {
     /// `hasMore` is false once the mailbox is exhausted.
     @discardableResult
     public func loadMore(mailbox labelID: String) async throws -> MailboxPageResult {
+        foregroundBusy += 1
+        defer { foregroundBusy -= 1 }
+        noteUserActivity()
         do {
             return try await loadPage(labelID: labelID, restart: false)
         } catch {
@@ -154,7 +157,7 @@ extension AccountSync {
         return false
     }
 
-    private static func fetchThread(_ client: GmailClient, id: String, format: MessageFormat) async throws -> (GmailThread, MessageFormat)? {
+    static func fetchThread(_ client: GmailClient, id: String, format: MessageFormat) async throws -> (GmailThread, MessageFormat)? {
         do {
             return (try await client.getThread(id: id, format: format, headers: listHeaders), format)
         } catch let error as GmailError where error.status == 404 {
@@ -172,12 +175,14 @@ extension AccountSync {
             break
         }
         guard !complete else { return }
+        foregroundBusy += 1
+        defer { foregroundBusy -= 1 }
         _ = try await download(threadIDs: [id], forceFull: true)
         emit(.threadsChanged([id]))
     }
 
     /// Writes a thread: its messages and, for a `full` answer, a copy of each message's JSON as the offline body and the plain-text index.
-    private func store(thread: GmailThread, full: Bool) async throws -> Bool {
+    func store(thread: GmailThread, full: Bool) async throws -> Bool {
         let messages = GmailThreadMapper.messages(from: thread, accountID: accountID)
         guard !messages.isEmpty else { return false }
         try await store.upsertThread(

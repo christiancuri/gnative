@@ -237,6 +237,7 @@ struct ThreadListColumn: View {
                 narrow: { model.searchText += " " + $0 },
                 swipe: { model.swipe($0, delta: $1) },
                 loadMore: { model.loadMore() },
+                scrolled: { model.noteScroll() },
                 key: { model.handleKey($0) }
             ),
             isLoadingMore: model.isLoadingMore

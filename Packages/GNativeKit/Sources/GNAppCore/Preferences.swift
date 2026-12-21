@@ -35,6 +35,11 @@ public struct DomainPreferences: Sendable {
         }.map(\.element)
     }
 
+    // MARK: Background downloads
+
+    /// "Download messages in the background" (Settings › Advanced); on by default.
+    public var downloadInBackground: Bool { storage.loadApp().advanced.downloadInBackground }
+
     // MARK: Notifications
 
     /// Whether a new message of `account` may notify now: the global switch, the account's "Notify me about" and the schedule.

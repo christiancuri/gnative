@@ -29,6 +29,8 @@ public struct SyncConfig: Sendable {
     public var initialMailboxes: [String] = [SystemLabel.inbox]
     /// Threads downloaded at the same time.
     public var downloadConcurrency = 8
+    /// The background download of bodies nobody opened yet (SW-74).
+    public var prefetch = PrefetchPolicy()
 
     public init() {}
 

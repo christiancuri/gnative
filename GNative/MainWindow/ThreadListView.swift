@@ -36,6 +36,8 @@ struct ThreadListActions {
     var swipe: (ThreadKey, CGFloat) -> Void = { _, _ in }
     /// The list got close to its end: ask for the next page.
     var loadMore: () -> Void = {}
+    /// The list scrolled (the model throttles it): the background download makes room.
+    var scrolled: () -> Void = {}
     /// A single-key shortcut (E archive, D trash, …) on the selected conversations; `true` when it was one.
     var key: (String) -> Bool = { _ in false }
 }
@@ -101,7 +103,10 @@ struct ThreadListView: NSViewRepresentable {
         /// `now` in the signature it did so on every SwiftUI pass.
         /// Asks for the next page when the last visible row is within `LoadMoreTrigger.threshold` of the end. Runs on every scroll and
         /// after every update, so it does not depend on which cells were configured.
-        @objc func scrolled() { checkLoadMore() }
+        @objc func scrolled() {
+            parent?.actions.scrolled()
+            checkLoadMore()
+        }
 
         func checkLoadMore() {
             guard let table, let parent, !items.isEmpty else { return }

@@ -114,6 +114,11 @@ public struct AppServicesConfiguration: Sendable {
         configuration.syncConfig.watchTopic = watchTopic
         // 25 metadata threads are 1,000 quota units: inside the burst, so the first rows appear at once.
         configuration.syncConfig.firstPageSize = 25
+        let domain = configuration.preferences
+        configuration.syncConfig.prefetch.isEnabled = { domain.downloadInBackground }
+        configuration.syncConfig.prefetch.environmentAllows = { PowerConditions.allowsBackgroundWork() }
+        // Bodies and attachments the prefetch stores stop at 2 GiB of cache; the user's own opens are never refused.
+        configuration.syncConfig.prefetch.cacheLimitBytes = 2 * 1_024 * 1_024 * 1_024
         return configuration
     }
 }

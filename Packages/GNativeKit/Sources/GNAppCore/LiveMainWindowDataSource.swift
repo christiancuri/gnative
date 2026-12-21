@@ -168,6 +168,11 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
         }
     }
 
+    /// The list is being scrolled: the background prefetch makes room.
+    public func noteListActivity() async {
+        await services.noteUserActivity()
+    }
+
     /// Asks for one more page: raises this list's limit and, when the store has run out, downloads the next page of the mailbox
     /// for each account in scope. Returns whether there may be more.
     @discardableResult

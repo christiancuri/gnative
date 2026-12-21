@@ -172,8 +172,19 @@ public struct AdvancedPreferences: Codable, Equatable, Sendable {
     public var verboseLogging = false
     public var clientSideSnoozing = false
     public var adaptiveCacheManagement = true
+    /// "Download messages in the background": fetch the bodies of mail nobody opened yet, for offline reading and local search.
+    public var downloadInBackground = true
 
     public init() {}
+
+    // Settings saved by an older version lack the newer keys: each falls back to its default instead of dropping the whole panel.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        verboseLogging = try values.decodeIfPresent(Bool.self, forKey: .verboseLogging) ?? verboseLogging
+        clientSideSnoozing = try values.decodeIfPresent(Bool.self, forKey: .clientSideSnoozing) ?? clientSideSnoozing
+        adaptiveCacheManagement = try values.decodeIfPresent(Bool.self, forKey: .adaptiveCacheManagement) ?? adaptiveCacheManagement
+        downloadInBackground = try values.decodeIfPresent(Bool.self, forKey: .downloadInBackground) ?? downloadInBackground
+    }
 }
 
 /// Every app-wide preference. One value per Settings panel; each panel is stored on its own so a bad value in one never touches another.

@@ -60,6 +60,7 @@ final class MainWindowModel {
     @ObservationIgnored private var scoped: VisibleAccountsDataSource?
     @ObservationIgnored private var exhaustedList: LoadMoreKey?
     @ObservationIgnored private var loadMoreRetryAt = ContinuousClock.now
+    @ObservationIgnored private var scrollReportedAt = ContinuousClock.now
 
     enum ReaderPanel: Equatable { case move, labels }
 
@@ -253,6 +254,13 @@ final class MainWindowModel {
 
     /// The next page, when the user scrolls near the end of the list. Once a list has nothing more to load it stops asking (until a
     /// refresh), so reaching the end never starts a load-and-reload cycle.
+    /// Tells the sync the list is moving, at most once a second.
+    func noteScroll() {
+        guard let live, ContinuousClock.now >= scrollReportedAt else { return }
+        scrollReportedAt = .now + .seconds(1)
+        Task { await live.noteListActivity() }
+    }
+
     func loadMore() {
         guard let live, !isLoadingMore, !isSearching else { return }
         let current = query

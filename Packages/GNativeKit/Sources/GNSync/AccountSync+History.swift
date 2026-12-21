@@ -67,7 +67,12 @@ extension AccountSync {
             affected.insert(message.threadID)
         }
         let threadIDs = Set(digest.added.filter { !digest.deleted.contains($0.key) }.values)
-        affected.formUnion(try await download(threadIDs: threadIDs.sorted()))
+        // Mail that just arrived is read in full right away (interactive lane), so opening it, or its notification, never waits and it is
+        // searchable at once. A big catch-up (a long time offline) is left to the metadata pass and the background prefetch.
+        let arrived = Set(newlyKnown.compactMap { digest.added[$0] })
+        let urgent = arrived.count <= config.prefetch.newMailFullLimit ? arrived : []
+        affected.formUnion(try await download(threadIDs: urgent.sorted(), forceFull: true))
+        affected.formUnion(try await download(threadIDs: threadIDs.subtracting(urgent).sorted()))
         try await store.setSyncState(SyncState(accountID: accountID, historyID: digest.lastHistoryID, updatedAt: clock.now()))
         try await wakeSnoozesForNewMail(newlyKnown)
         if !affected.isEmpty { emit(.threadsChanged(affected.sorted())) }
