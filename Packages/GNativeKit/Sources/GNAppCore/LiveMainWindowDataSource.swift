@@ -202,7 +202,7 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
         var more = false
         for account in accounts {
             guard let labelID = Self.labelID(of: query.mailbox) else { continue }
-            let local = (try? await store.threads(in: .label(account, labelID), limit: newLimit).threads.count) ?? 0
+            let local = (try? await store.threads(in: Self.storeMailbox(account, labelID), limit: newLimit).threads.count) ?? 0
             if local >= newLimit { more = true; continue }
             if let page = try? await services.sync(for: account)?.loadMore(mailbox: labelID) {
                 more = more || page.hasMore
@@ -215,8 +215,15 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
         return more
     }
 
+    /// Where the store lists `labelID` (All Mail is every thread).
+    static func storeMailbox(_ account: AccountID, _ labelID: String) -> Mailbox {
+        labelID == SyntheticMailbox.allMail ? .allMail(account) : .label(account, labelID)
+    }
+
+    /// The key a mailbox is paged under: its Gmail label, or the synthetic key of All Mail. Snoozed is local and has none.
     static func labelID(of mailbox: MailboxSelection) -> String? {
         switch mailbox {
+        case .system(.allMail): SyntheticMailbox.allMail
         case let .system(system): MailboxLabels.labelID(of: system)
         case let .label(_, id): id
         }

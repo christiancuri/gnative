@@ -4,6 +4,12 @@ import GNGmail
 import GNSearch
 import GNStore
 
+/// Mailboxes that are not one Gmail label. Their page state is stored under these keys in `mailbox_pages`.
+public enum SyntheticMailbox {
+    /// All Mail: `threads.list` with no label.
+    public static let allMail = "ALL"
+}
+
 /// The page a mailbox load fetched.
 public struct MailboxPageResult: Sendable, Equatable {
     public var threadIDs: [String]
@@ -82,7 +88,9 @@ extension AccountSync {
         }
         let isBin = labelID == SystemLabel.trash || labelID == SystemLabel.spam
         let size = restart ? (config.firstPageSize ?? config.pageSize) : config.pageSize
-        let params = ListParams(labelIds: [labelID], maxResults: size, pageToken: token, includeSpamTrash: isBin)
+        // All Mail is the listing with no label: Gmail leaves Spam and Trash out of it unless asked.
+        let labels = labelID == SyntheticMailbox.allMail ? [] : [labelID]
+        let params = ListParams(labelIds: labels, maxResults: size, pageToken: token, includeSpamTrash: isBin)
         let list = try await client.listThreads(params)
         let ids = list.threads.map(\.id)
         var missing: [String] = []

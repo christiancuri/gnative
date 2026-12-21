@@ -60,6 +60,7 @@ extension MailStore {
         let sortColumn: String
         let sortPK: String
         let accountsIn: [AccountID]
+        var extraCondition: String?
         switch mailbox {
         case let .label(account, label):
             accountsIn = [account]
@@ -78,6 +79,8 @@ extension MailStore {
             source = "threads t"
             sortColumn = "t.last_date"
             sortPK = "t.pk"
+            // Gmail's All Mail leaves Spam and Trash out.
+            extraCondition = "NOT EXISTS (SELECT 1 FROM thread_labels x WHERE x.thread_pk = t.pk AND x.label_id IN ('TRASH', 'SPAM'))"
         }
         guard !accountsIn.isEmpty, limit > 0 else { return ThreadPage(threads: [], nextCursor: nil) }
         let accountColumn = source.hasPrefix("thread_labels") ? "tl.account_id" : "t.account_id"
@@ -87,6 +90,7 @@ extension MailStore {
             conditions.append("tl.label_id = ?")
             all.append(contentsOf: arguments)
         }
+        if let extraCondition { conditions.append(extraCondition) }
         if let cursor {
             conditions.append("(\(sortColumn), \(sortPK)) < (?, ?)")
             all.append(ms(cursor.date))

@@ -145,7 +145,8 @@ extension AccountSync {
         for labelID in mailboxes.sorted() {
             let page = try await loadPage(labelID: labelID, restart: true, force: true)
             affected.formUnion(page.threadIDs)
-            affected.formUnion(try await prune(labelID: labelID, listed: page))
+            // All Mail is no label: there is nothing to take off.
+            if labelID != SyntheticMailbox.allMail { affected.formUnion(try await prune(labelID: labelID, listed: page)) }
         }
         try await store.setSyncState(SyncState(accountID: accountID, historyID: newID, updatedAt: clock.now()))
         if !affected.isEmpty { emit(.threadsChanged(affected.sorted())) }
