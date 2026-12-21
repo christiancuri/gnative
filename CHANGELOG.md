@@ -3,6 +3,11 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.8
+
+- **Sign-in code banner**: opening a verification email shows the code at the top of the conversation in large digits with a Copy Code button (⇧⌘C). When a thread holds several code emails, it shows the latest one. Copying marks the thread read and respects the clear-clipboard setting. Magic-link emails get an "Open Sign-in Link" button.
+- **Fewer false codes**: CI notifications (like a GitHub Actions run with a commit hash) no longer trigger the code pop-up. Codes now need a real verification phrase, and commit hashes, order numbers and promo codes are ignored.
+
 ## 0.3.7
 
 - **No more endless "Syncing…"**: when Gmail's rate limit is hit, the whole account pauses for the time Gmail asks, what you are doing goes first when it resumes, and background downloads wait a few minutes. The footer says "Gmail limit reached — retrying in Ns" or "Waiting for Gmail…" instead of a bare "Syncing…". Every sync step now has a deadline and fails visibly instead of hanging.
