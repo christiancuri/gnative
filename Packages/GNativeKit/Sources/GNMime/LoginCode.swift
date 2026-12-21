@@ -46,8 +46,8 @@ public struct LoginCode: Equatable, Sendable, Codable {
 /// the machine.
 public enum LoginCodeDetector {
     private static let wordKeywords: Set<String> = [
-        "code", "codes", "codigo", "codigos", "otp", "passcode", "pin", "login", "signin", "logon", "token",
-        "2fa", "mfa", "senha", "password", "passwort", "kennwort", "kode", "connexion", "verificacao",
+        "otp", "passcode", "pin", "login", "signin", "logon", "token",
+        "2fa", "mfa", "senha", "password", "passwort", "kennwort", "connexion", "verificacao",
         "verificacion", "verification", "confirmacao", "confirmacion",
     ]
     private static let stemKeywords: [String] = [
@@ -55,7 +55,35 @@ public enum LoginCodeDetector {
         "onetime", "one time", "sign in", "sign-in", "log in", "log-in", "two-factor", "two factor",
         "security code", "iniciar sesion", "inicio de sesion", "iniciar sessao", "usage unique", "uso unico",
         "mot de passe", "magic link", "magic-link",
+        // The bare word "code" is not a keyword ("code check", "source code", "promo code"): only OTP phrases are.
+        "access code", "auth code", "confirmation code", "confirm code", "secure code", "your code is", "your code:",
+        "enter this code", "enter the code", "enter your code", "codigo de acesso", "codigo de acceso",
+        "codigo de seguranca", "codigo de seguridad", "codigo de entrada", "login code", "otp code",
     ]
+    /// Phrases that make a subject clearly a code mail even when the sender is a notification bot.
+    private static let subjectCodePhrases: [String] = [
+        "verification code", "security code", "sign-in code", "sign in code", "login code", "log in code", "one-time",
+        "one time", "otp", "confirmation code", "two-factor", "2fa", "your code is", "access code", "auth code",
+        "codigo de verificacao", "codigo de acesso", "codigo de seguranca", "codigo de verificacion",
+        "verifizierungscode", "anmeldecode", "code de verification",
+    ]
+    private static let botDomains: [String] = [
+        "github.com", "gitlab", "circleci", "travis-ci", "bitbucket", "buildkite", "jenkins", "dev.azure.com",
+        "azure-devops", "visualstudio.com", "appveyor", "drone.io", "codecov", "readthedocs",
+    ]
+    private static let botLocalParts: Set<String> = [
+        "notifications", "notification", "ci", "builds", "build", "actions", "pipeline", "pipelines", "jenkins",
+        "noreply-ci", "gitlab", "alerts",
+    ]
+    /// Words right before a token that say it is an identifier (commit, run, PR), not a code.
+    private static let identifierBefore: Set<String> = [
+        "commit", "commits", "sha", "hash", "run", "runs", "pr", "pull", "attempt", "build", "merge", "revision", "rev",
+        "branch", "tag", "release",
+    ]
+    private static let labelWords: Set<String> = [
+        "code", "codes", "codigo", "kode", "otp", "pin", "passcode", "password", "token", "senha", "passwort",
+    ]
+    private static let copulas: Set<String> = ["is", "es", "ist", "e", "est", "lautet", "eh"]
     private static let notACodeBefore: Set<String> = [
         "order", "orders", "pedido", "pedidos", "invoice", "fatura", "nota", "tracking", "rastreio",
         "ticket", "case", "protocolo", "protocol", "reference", "referencia", "ref", "booking", "reserva",
@@ -100,7 +128,8 @@ public enum LoginCodeDetector {
 
     /// Looks for a code or magic link. `htmlLinks` are the `href`s of the HTML in document order (the main button usually comes
     /// first). A code beats a link unless the link is more trusted.
-    public static func detect(subject: String, text: String, htmlLinks: [URL] = []) -> LoginCode? {
+    public static func detect(subject: String, text: String, htmlLinks: [URL] = [], sender: String? = nil) -> LoginCode? {
+        if let sender, isNotificationBot(sender), !subjectIsCodeMail(subject) { return nil }
         let haystack = Haystack(subject: subject, text: text)
         let code = candidates(haystack).sorted {
             $0.confidence != $1.confidence ? $0.confidence > $1.confidence : $0.start < $1.start
@@ -345,6 +374,7 @@ public enum LoginCodeDetector {
             let lineEnd = (chars[end...].firstIndex(of: "\n")) ?? chars.count
             let standalone = chars[lineStart..<lineEnd].filter(isASCIIAlnum).count == value.unicodeScalars.filter(isASCIIAlnum).count
             guard let level = confidence(haystack, start: start, end: end, standalone: standalone) else { continue }
+            guard looksLikeACode(haystack, start: start, end: end, value: value) else { continue }
             // Years only count when the keyword is right next to them.
             if yearLike(value), level != .high { continue }
             let compact = value.replacingOccurrences(of: "-", with: "").replacingOccurrences(of: " ", with: "")
@@ -439,5 +469,77 @@ public enum LoginCodeDetector {
         let hinted = strong || linkHints.contains(where: lower.contains)
         guard hinted, hasLongToken(components), haystack.hasAnyKeyword else { return nil }
         return strong && haystack.hasSubjectKeyword ? .high : .medium
+    }
+}
+
+extension LoginCodeDetector {
+    // MARK: - Sender
+
+    /// "Name <a@b.c>" or "a@b.c" to ("a", "b.c") in lower case.
+    private static func addressParts(_ sender: String) -> (local: String, domain: String)? {
+        var address = sender
+        if let open = sender.lastIndex(of: "<"), let close = sender.lastIndex(of: ">"), open < close {
+            address = String(sender[sender.index(after: open)..<close])
+        }
+        let pieces = address.lowercased().trimmingCharacters(in: .whitespaces).split(separator: "@", omittingEmptySubsequences: false)
+        guard pieces.count == 2 else { return nil }
+        return (String(pieces[0]), String(pieces[1]))
+    }
+
+    /// CI and repository notification senders (GitHub Actions, GitLab pipelines, ...): their mail carries commit ids, not codes.
+    static func isNotificationBot(_ sender: String) -> Bool {
+        guard let parts = addressParts(sender) else { return false }
+        guard botDomains.contains(where: { parts.domain.contains($0) }) else { return false }
+        if parts.domain == "github.com" { return botLocalParts.contains(parts.local) }
+        return true
+    }
+
+    private static func subjectIsCodeMail(_ subject: String) -> Bool {
+        let folded = String(String.UnicodeScalarView(subject.unicodeScalars.map(fold)))
+        return subjectCodePhrases.contains { folded.contains($0) }
+    }
+
+    /// True when a keyword or label (code, OTP, PIN) sits right before the candidate: "code: 5A3F9C", "verification code is 123456".
+    private static func isLabeled(_ haystack: Haystack, start: Int) -> Bool {
+        let words = wordsBefore(haystack.folded, start, 2)
+        if let first = words.first {
+            if labelWords.contains(first) { return true }
+            if copulas.contains(first), words.count > 1, labelWords.contains(words[1]) { return true }
+        }
+        return haystack.keywords.contains { keyword in
+            guard keyword.end <= start, start - keyword.end <= 4 else { return false }
+            return haystack.chars[keyword.end..<start].allSatisfy { $0 == " " || $0 == ":" || $0 == "-" }
+        }
+    }
+
+    /// A keyword within a few words of the candidate on the same line.
+    private static func hasStrongContext(_ haystack: Haystack, start: Int, end: Int) -> Bool {
+        haystack.keywords.contains { keyword in
+            let gap = keyword.end <= start ? start - keyword.end : keyword.start - end
+            guard keyword.end <= start || keyword.start >= end, gap <= 40 else { return false }
+            return haystack.newlines(min(keyword.end, start), max(keyword.end, start)) == 0
+                && haystack.newlines(min(keyword.start, end), max(keyword.start, end)) == 0
+        }
+    }
+
+    /// Commit ids, run numbers and other identifiers look like codes. They count only when an OTP label comes right before.
+    private static func looksLikeACode(_ haystack: Haystack, start: Int, end: Int, value: String) -> Bool {
+        let compact = value.unicodeScalars.filter(isASCIIAlnum)
+        let hasLetter = compact.contains(where: isASCIIAlpha)
+        let labeled = isLabeled(haystack, start: start)
+        if labeled { return true }
+        // Letters among the digits: only with a real OTP phrase close by.
+        if hasLetter, !hasStrongContext(haystack, start: start, end: end) { return false }
+        // 7 to 8 hex characters with a letter and a digit: a short git commit id.
+        if hasLetter, compact.count >= 7, compact.allSatisfy({ isASCIIDigit($0) || "abcdefABCDEF".unicodeScalars.contains($0) }) {
+            return false
+        }
+        if wordsBefore(haystack.folded, start, 2).contains(where: identifierBefore.contains) { return false }
+        // A token in parentheses or brackets closing the subject: "Fix the thing (536b922)".
+        if start < haystack.subjectLength, start >= 1, haystack.chars[start - 1] == "(" || haystack.chars[start - 1] == "[",
+           end < haystack.chars.count, haystack.chars[end] == ")" || haystack.chars[end] == "]" {
+            return false
+        }
+        return true
     }
 }

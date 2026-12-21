@@ -67,7 +67,7 @@ extension AppServices {
         for message in messages {
             let id = "\(account.rawValue)|\(message.messageID)"
             let snippet = HTMLText.decodeSnippet(message.snippet)
-            let code = LoginCodeDetector.detect(subject: message.subject, text: snippet)?.code
+            let code = LoginCodeDetector.detect(subject: message.subject, text: snippet, sender: message.senderEmail)?.code
             let title = message.senderName ?? message.senderEmail ?? "New message"
             let body = snippet.isEmpty ? message.subject : "\(message.subject)\n\(snippet)"
             let payload = NotificationPayload(accountID: account, mailbox: SystemLabel.inbox, threadID: message.threadID)
@@ -102,7 +102,7 @@ extension AppServices {
             return nil
         case NotificationAction.copyCode:
             if let messages = try? await store.messages(accountID: payload.accountID, threadID: thread), let last = messages.last,
-               let code = LoginCodeDetector.detect(subject: last.subject, text: last.snippet)?.code {
+               let code = LoginCodeDetector.detect(subject: last.subject, text: last.snippet, sender: last.from?.email)?.code {
                 await configuration.pasteboard.copy(code)
                 // Taking the code is an explicit read, whatever the "Mark as read" delay says.
                 _ = try? await sync(for: payload.accountID)?.markRead([thread])

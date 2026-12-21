@@ -304,6 +304,38 @@ struct LoginCodeTests {
         ),
     ]
 
+    @Test func ciAndIdentifierMailIsNotACode() {
+        let ci = "[example-org/example-repo] PR run failed: Pull Request Code Check - [Bug] [#1665] Fix login redirect (536b922)"
+        let body = "Run failed for Pull Request Code Check\nCommit 536b922 by a contributor\nView workflow run"
+        #expect(LoginCodeDetector.detect(subject: ci, text: body) == nil)
+        #expect(LoginCodeDetector.detect(subject: ci, text: body, sender: "GitHub <notifications@github.com>") == nil)
+        #expect(LoginCodeDetector.detect(subject: "Fix verification flow (536b922)", text: "See commit 536b922.") == nil)
+        #expect(LoginCodeDetector.detect(subject: "Sign in failed", text: "Login check for run 4821907 failed.") == nil)
+        #expect(LoginCodeDetector.detect(subject: "Order confirmation", text: "Your order #12345678 is confirmed.") == nil)
+        #expect(LoginCodeDetector.detect(subject: "Invoice 2026-1234", text: "Your invoice is attached.") == nil)
+        #expect(LoginCodeDetector.detect(subject: "Sale", text: "Use promo code SAVE20 at checkout.") == nil)
+        #expect(LoginCodeDetector.detect(subject: "Review", text: "Source code review 482915 is ready.") == nil)
+    }
+
+    @Test func aGitHubVerificationCodeStillWorks() {
+        let found = LoginCodeDetector.detect(
+            subject: "[GitHub] Your verification code",
+            text: "Your GitHub verification code is 482915.",
+            sender: "GitHub <noreply@github.com>"
+        )
+        #expect(found?.code == "482915")
+        let bot = LoginCodeDetector.detect(
+            subject: "[GitHub] Your verification code", text: "Your verification code is 482915.", sender: "notifications@github.com"
+        )
+        #expect(bot?.code == "482915")
+    }
+
+    @Test func aLetterCodeNeedsAnOTPLabel() {
+        #expect(LoginCodeDetector.detect(subject: "Your verification code", text: "Your verification code: 5A3F9C")?.code == "5A3F9C")
+        #expect(LoginCodeDetector.detect(subject: "Your sign-in code", text: "Use code: 536b922 to sign in")?.code == "536b922")
+        #expect(LoginCodeDetector.detect(subject: "Login notice", text: "Reference 5A3F9C1 for your records. Thanks for logging in.") == nil)
+    }
+
     @Test func theDetectorMatchesTheWholeTable() throws {
         #expect(Self.table.count >= 30)
         for item in Self.table {

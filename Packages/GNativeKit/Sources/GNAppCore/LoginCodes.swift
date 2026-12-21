@@ -31,7 +31,7 @@ extension AppServices {
 
     func publishCodes(_ messages: [NewMessage], account: AccountID) {
         for message in messages {
-            guard let found = LoginCodeDetector.detect(subject: message.subject, text: message.snippet) else { continue }
+            guard let found = LoginCodeDetector.detect(subject: message.subject, text: message.snippet, sender: message.senderEmail) else { continue }
             let kind: LoginCodeArrival.Kind
             switch found.kind {
             case let .code(value): kind = .code(value)

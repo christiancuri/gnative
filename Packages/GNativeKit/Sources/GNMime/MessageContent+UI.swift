@@ -21,7 +21,7 @@ extension MessageContent {
     /// The login code or magic link in the message, if any.
     public var loginCode: LoginCode? {
         let links = (html.map(HTMLText.links) ?? []).compactMap { URL(string: $0) }
-        return LoginCodeDetector.detect(subject: subject, text: plainText, htmlLinks: links)
+        return LoginCodeDetector.detect(subject: subject, text: plainText, htmlLinks: links, sender: headers.from.first?.address)
     }
 
     /// The attachments the UI lists: everything that is not an inline image the HTML shows.

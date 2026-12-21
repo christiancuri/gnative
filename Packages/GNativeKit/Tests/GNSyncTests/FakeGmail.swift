@@ -117,7 +117,7 @@ final class FakeGmail: Sendable {
 
     /// Every call to `"METHOD /path-suffix"` hangs: the request is accepted and never answered.
     func hang(_ route: String) {
-        with { $0.hung.insert(route) }
+        _ = with { $0.hung.insert(route) }
     }
 
     /// The next `count` calls to `"METHOD /path-suffix"` answer with `status`.

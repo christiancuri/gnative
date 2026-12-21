@@ -59,7 +59,7 @@ struct LiveConversationProvider: ConversationProviding {
         let inline = await inlineResources(of: content, html: html, account: account, messageID: message.id)
         let attachments = await attachmentList(message, account: account)
         let unsubscribe = content.flatMap { Unsubscribe.parse($0.headers) }.flatMap(Self.map)
-        let code = LoginCodeDetector.detect(subject: message.subject, text: plain)?.code
+        let code = LoginCodeDetector.detect(subject: message.subject, text: plain, sender: message.from?.email)?.code
         let sender = Self.participant(message.from, me: me)
         let isDraft = message.labelIDs.contains(SystemLabel.draft)
         // A draft shows only what the user wrote, never the quoted original; empty when there is none.

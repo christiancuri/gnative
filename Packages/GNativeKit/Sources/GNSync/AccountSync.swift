@@ -68,9 +68,8 @@ public actor AccountSync {
     public func start() {
         guard runner == nil else { return }
         let client = self.client
-        Task {
-            await client.setQuotaObserver { [weak self] state in Task { await self?.quotaChanged(state) } }
-        }
+        let observer: @Sendable (QuotaWait) -> Void = { [weak self] state in Task { await self?.quotaChanged(state) } }
+        Task { await client.setQuotaObserver(observer) }
         runner = Task { [weak self] in await self?.run() }
     }
 
