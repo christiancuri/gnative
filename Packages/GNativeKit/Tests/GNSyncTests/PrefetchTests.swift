@@ -108,15 +108,22 @@ import Testing
         #expect(fullRequests(lowPower).isEmpty)
     }
 
-    @Test func aRateLimitBacksOffAndThenCarriesOn() async throws {
+    @Test func aRateLimitSendsThePrefetchAwayForMinutes() async throws {
         let env = try await Env(configure: Self.quick)
         env.seed(3)
         await env.sync.syncNow()
-        env.gmail.failNext("threads/t0", status: 429, count: 2)
-        await env.sync.prefetchToCompletion()
-        let attempts = fullRequests(env).filter { $0 == "t0" }.count
-        #expect(attempts == 3)
-        for thread in ["t0", "t1", "t2"] { #expect(try await hasBody(env, thread)) }
+        env.gmail.failNext("threads/t0", status: 429, count: 1)
+        env.sync.startPrefetchForTesting()
+        for _ in 0..<200 where fullRequests(env).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(fullRequests(env).count == 1)
+        for _ in 0..<200 where await env.sync.client.backgroundPauseRemaining == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await env.sync.client.backgroundPauseRemaining > 200)
+        // It stays away: no more calls while the pause lasts, and nothing is skipped for good.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(fullRequests(env).count == 1)
+        #expect(await env.sync.prefetchSkipped.isEmpty)
+        for thread in ["t0", "t1", "t2"] { #expect(try await !hasBody(env, thread)) }
+        await env.sync.stop()
     }
 
     @Test func aThreadThatVanishedIsSkippedNotRetriedForever() async throws {

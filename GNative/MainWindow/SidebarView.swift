@@ -214,7 +214,7 @@ struct SyncStatusFooter: View {
             Rectangle().fill(GNToken.border.color).frame(height: 1)
             HStack(spacing: 8) {
                 Circle().fill(dotColor).frame(width: 7, height: 7)
-                Text(text).font(GNFont.hint).foregroundStyle(GNToken.text2.color).lineLimit(1)
+                label
                 Spacer(minLength: 0)
                 if case .failed = status {
                     Button("Retry", action: retry).buttonStyle(.plain).font(GNFont.hint).foregroundStyle(GNToken.text.color)
@@ -232,10 +232,22 @@ struct SyncStatusFooter: View {
         }
     }
 
+    /// The status text; the rate-limit countdown ticks every second.
+    @ViewBuilder private var label: some View {
+        if case let .waiting(until?) = status {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(SyncWaitingText.make(until: until, now: context.date)).font(GNFont.hint).foregroundStyle(GNToken.text2.color).lineLimit(1)
+            }
+        } else {
+            Text(text).font(GNFont.hint).foregroundStyle(GNToken.text2.color).lineLimit(1)
+        }
+    }
+
     private var dotColor: Color {
         switch status {
         case .synced: GNToken.ok.color
         case .syncing: GNToken.text2.color
+        case .waiting: GNToken.accA.color
         case .offline: GNToken.text3.color
         case .failed: GNToken.danger.color
         }
@@ -248,6 +260,7 @@ struct SyncStatusFooter: View {
         case let .offline(last):
             last.map { "Offline, last synced \(ThreadDateFormatter.text(for: $0, now: $0, calendar: calendar))" } ?? "Offline"
         case let .failed(message): message
+        case .waiting: "Waiting for Gmail…"
         }
     }
 }

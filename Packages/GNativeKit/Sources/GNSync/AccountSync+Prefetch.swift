@@ -2,6 +2,7 @@ import Foundation
 import GNCore
 import GNGmail
 import GNStore
+import os
 
 extension AccountSync {
     // MARK: Signals
@@ -44,22 +45,42 @@ extension AccountSync {
         var failures = 0
         while !Task.isCancelled {
             guard await prefetchPermitted() else { return }
+            // After Gmail's rate limit the prefetch stays away for minutes; the first call after the cooldown is the user's.
+            let pause = await client.backgroundPauseRemaining
+            if pause > 0 {
+                try? await clock.sleep(min(pause, 30))
+                continue
+            }
             if isForegroundActive() {
                 try? await clock.sleep(policy.pollInterval)
                 continue
             }
             let candidates = (try? await store.threadsMissingBodies(accountID: accountID, limit: policy.batchSize + prefetchSkipped.count)) ?? []
             let ids = Array(candidates.filter { !prefetchSkipped.contains($0) }.prefix(policy.batchSize))
-            guard !ids.isEmpty else { return }
+            guard !ids.isEmpty else {
+                GNLog.prefetch.info("prefetch finished, nothing left")
+                return
+            }
             do {
+                let started = clock.now()
                 let stored = try await fetchInBackground(ids)
                 prefetchSkipped.formUnion(Set(ids).subtracting(stored))
                 failures = 0
+                let seconds = clock.now().timeIntervalSince(started)
+                GNLog.prefetch.info(
+                    "batch asked=\(ids.count, privacy: .public) stored=\(stored.count, privacy: .public) seconds=\(seconds, privacy: .public)"
+                )
                 if !stored.isEmpty { emit(.threadsChanged(stored)) }
             } catch {
                 if Task.isCancelled { return }
+                GNLog.prefetch.error("batch failed: \(logText(error), privacy: .public)")
                 guard let gmail = error as? GmailError else {
                     prefetchSkipped.formUnion(ids)
+                    continue
+                }
+                // Turned away by the quota (a rate limit is on): not the threads' fault, so they are not skipped.
+                if case .quotaTimeout = gmail {
+                    try? await clock.sleep(policy.pollInterval)
                     continue
                 }
                 switch gmail.failure {

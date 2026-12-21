@@ -3,6 +3,7 @@ import GNCore
 import GNGmail
 import GNSearch
 import GNStore
+import os
 
 /// Mailboxes that are not one Gmail label. Their page state is stored under these keys in `mailbox_pages`.
 public enum SyntheticMailbox {
@@ -33,13 +34,29 @@ extension AccountSync {
     /// `hasMore` is false once the mailbox is exhausted.
     @discardableResult
     public func loadMore(mailbox labelID: String) async throws -> MailboxPageResult {
+        // The busy count is kept outside the deadline: a load that hangs and is abandoned must still release the prefetch.
         foregroundBusy += 1
         defer { foregroundBusy -= 1 }
         noteUserActivity()
+        return try await timedPageLoad(labelID: labelID, restart: false, what: "load more")
+    }
+
+    /// A page load under the operation deadline. A failure, a timeout included, shows in the account's status; success leaves it alone.
+    private func timedPageLoad(labelID: String, restart: Bool, what: StaticString) async throws -> MailboxPageResult {
+        let started = clock.now()
+        let tag = GNLog.tag(labelID)
+        GNLog.pages.info("\(what, privacy: .public) start label=\(tag, privacy: .public)")
         do {
-            return try await loadPage(labelID: labelID, restart: false)
+            let page = try await clock.withDeadline(config.operationDeadline) { try await self.loadPage(labelID: labelID, restart: restart) }
+            let seconds = clock.now().timeIntervalSince(started)
+            let count = page.threadIDs.count
+            GNLog.pages.info(
+                "\(what, privacy: .public) done label=\(tag, privacy: .public) threads=\(count, privacy: .public) s=\(seconds, privacy: .public)"
+            )
+            return page
         } catch {
-            fail(with: error)
+            GNLog.pages.error("\(what, privacy: .public) failed label=\(tag, privacy: .public): \(logText(error), privacy: .public)")
+            if !(error is CancellationError) { fail(with: error) }
             throw error
         }
     }
@@ -56,12 +73,7 @@ extension AccountSync {
             foregroundBusy -= 1
         }
         noteUserActivity()
-        do {
-            return try await loadPage(labelID: labelID, restart: true)
-        } catch {
-            fail(with: error)
-            throw error
-        }
+        return try await timedPageLoad(labelID: labelID, restart: true, what: "open mailbox")
     }
 
     // MARK: Initial sync
@@ -99,6 +111,7 @@ extension AccountSync {
         }
         try await download(threadIDs: missing)
         try await store.setMailboxPage(MailboxSyncPage(accountID: accountID, labelID: labelID, nextPageToken: list.nextPageToken, updatedAt: clock.now()))
+        heartbeat.beat()
         emit(.threadsChanged(ids))
         return MailboxPageResult(threadIDs: ids, hasMore: list.nextPageToken != nil)
     }
@@ -146,7 +159,8 @@ extension AccountSync {
     @discardableResult
     func download(threadIDs: [String], forceFull: Bool = false) async throws -> [String] {
         guard !threadIDs.isEmpty else { return [] }
-        revealCycle()
+        // A conversation being opened is the user's own work, not a sync: it never turns a quiet poll cycle into a visible "Syncing…".
+        if !forceFull { revealCycle() }
         var formats: [String: MessageFormat] = [:]
         for id in threadIDs { formats[id] = forceFull ? .full : (await hasStoredBodies(thread: id) ? .full : .metadata) }
         let lane: QuotaLane = forceFull ? .interactive : .bulk
@@ -169,6 +183,7 @@ extension AccountSync {
             while let result = try await group.next() {
                 if let (thread, format) = result, try await store(thread: thread, full: format == .full) { stored.append(thread.id) }
                 done += 1
+                heartbeat.beat()
                 if reports { emit(.progress(done: done, total: threadIDs.count)) }
                 launch()
             }
@@ -206,7 +221,18 @@ extension AccountSync {
         guard !complete else { return }
         foregroundBusy += 1
         defer { foregroundBusy -= 1 }
-        _ = try await download(threadIDs: [id], forceFull: true)
+        let started = clock.now()
+        let tag = GNLog.tag(id)
+        GNLog.pages.info("full thread start thread=\(tag, privacy: .public)")
+        do {
+            // Only the deadline ends a hung fetch; the footer is never involved (no status, no count), so nothing is left on screen.
+            _ = try await clock.withDeadline(config.threadOpenDeadline) { try await self.download(threadIDs: [id], forceFull: true) }
+        } catch {
+            GNLog.pages.error("full thread failed thread=\(tag, privacy: .public): \(logText(error), privacy: .public)")
+            throw error
+        }
+        let seconds = clock.now().timeIntervalSince(started)
+        GNLog.pages.info("full thread done thread=\(tag, privacy: .public) seconds=\(seconds, privacy: .public)")
         emit(.threadsChanged([id]))
     }
 

@@ -16,11 +16,19 @@ struct StubResponse: Sendable {
     var status: Int
     var headers: [String: String]
     var body: Data
+    /// The server never answers: the request stays open until the client gives up.
+    var hangs = false
 
     init(status: Int = 200, headers: [String: String] = [:], body: Data = Data()) {
         self.status = status
         self.headers = headers
         self.body = body
+    }
+
+    static var hung: StubResponse {
+        var response = StubResponse()
+        response.hangs = true
+        return response
     }
 
     init(status: Int = 200, headers: [String: String] = [:], json: String) {
@@ -98,6 +106,7 @@ class StubURLProtocol: URLProtocol { // not final: URLProtocol is overridden thr
         let recorded = RecordedRequest(method: request.httpMethod ?? "GET", url: url, headers: headers, body: body)
         do {
             let answer = try server.respond(to: recorded)
+            if answer.hangs { return }
             guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headers) else {
                 client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
                 return

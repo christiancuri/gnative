@@ -66,6 +66,9 @@ public struct AppServicesConfiguration: Sendable {
     public var revokeOnRemove: Bool
     /// Follow network and wake notifications (reconnect push, sync now). On in the app, off in tests.
     public var monitorsSystem = false
+    /// "Syncing…" in the footer is dropped when the account has shown no sign of life (a status or a count) for this long, whatever the
+    /// engine says: a stuck cycle can never keep the footer on for good.
+    public var syncStaleAfter: TimeInterval = 180
 
     public init(
         store: MailStore,

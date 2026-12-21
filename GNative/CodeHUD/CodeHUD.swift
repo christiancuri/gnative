@@ -55,17 +55,32 @@ final class CodeHUDController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.isFloatingPanel = true
-        // `visibleFrame` leaves out the menu bar and the Dock; `main` is the screen of the window with the keyboard focus.
-        if let screen = NSApp.keyWindow?.screen ?? NSScreen.main {
-            panel.setFrameOrigin(CodeHUDPlacement.origin(visibleFrame: screen.visibleFrame, size: panel.frame.size, position: position, offset: offset))
-        }
+        place(panel, position: position, offset: offset)
         panel.orderFrontRegardless()
         self.panel = panel
+        scheduleDismiss(after: duration)
+    }
+
+    /// `visibleFrame` leaves out the menu bar and the Dock; the screen is the one of the window with the keyboard focus.
+    private func place(_ panel: NSPanel, position: CodeHUDPosition, offset: Double) {
+        guard let screen = NSApp.keyWindow?.screen ?? NSScreen.main else { return }
+        panel.setFrameOrigin(CodeHUDPlacement.origin(visibleFrame: screen.visibleFrame, size: panel.frame.size, position: position, offset: offset))
+    }
+
+    private func scheduleDismiss(after duration: Duration) {
+        dismissTask?.cancel()
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             self?.dismiss()
         }
+    }
+
+    /// Moves the card that is on screen (the settings preview follows the controls live) and keeps it there a little longer.
+    func reposition(position: CodeHUDPosition, offset: Double, keepFor duration: Duration) {
+        guard let panel else { return }
+        place(panel, position: position, offset: offset)
+        scheduleDismiss(after: duration)
     }
 
     func dismiss() {

@@ -31,6 +31,7 @@ func kindName(_ kind: SyncEvent.Kind) -> (String, Int) {
     case .send: ("send", 0)
     case .snoozeWoke: ("snoozeWoke", 0)
     case .contactsChanged: ("contactsChanged", 0)
+    case .waiting: ("waiting", 0)
     }
 }
 

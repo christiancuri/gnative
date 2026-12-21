@@ -277,6 +277,8 @@ public enum SyncStatus: Hashable, Sendable {
     case syncing(done: Int, total: Int)
     case offline(lastSynced: Date?)
     case failed(message: String)
+    /// Calls are held back: Gmail's rate limit (`until` is when they go again) or a long wait for the quota (`until` is `nil`).
+    case waiting(until: Date?)
 }
 
 public enum ThreadAction: Hashable, Sendable {

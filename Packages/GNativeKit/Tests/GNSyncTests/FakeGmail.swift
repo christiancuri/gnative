@@ -43,6 +43,8 @@ final class FakeGmail: Sendable {
         var stops = 0
         var peopleStatus = 200
         var injected: [String: [Int]] = [:]
+        /// Routes (`"METHOD /path-suffix"`) whose calls never get an answer.
+        var hung: Set<String> = []
         var threadListCalls = 0
         var threadGetCalls = 0
         var historyCalls = 0
@@ -113,6 +115,11 @@ final class FakeGmail: Sendable {
         }
     }
 
+    /// Every call to `"METHOD /path-suffix"` hangs: the request is accepted and never answered.
+    func hang(_ route: String) {
+        with { $0.hung.insert(route) }
+    }
+
     /// The next `count` calls to `"METHOD /path-suffix"` answer with `status`.
     func failNext(_ route: String, status: Int, count: Int = 1) {
         with { $0.injected[route, default: []] += Array(repeating: status, count: count) }
@@ -145,7 +152,9 @@ final class FakeGmail: Sendable {
 
     private func handle(_ request: RecordedRequest) throws -> StubResponse {
         if with({ $0.offline }) { throw URLError(.notConnectedToInternet) }
-        if let status = nextInjectedFailure(for: "\(request.method) \(request.path)") {
+        let route = "\(request.method) \(request.path)"
+        if with({ state in state.hung.contains { route.hasSuffix($0) } }) { return .hung }
+        if let status = nextInjectedFailure(for: route) {
             return StubResponse(status: status, json: "{\"error\":{\"code\":\(status),\"message\":\"injected\"}}")
         }
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []

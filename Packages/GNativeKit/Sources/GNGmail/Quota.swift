@@ -1,4 +1,6 @@
 import Foundation
+import GNCore
+import os
 
 /// Quota units per method (https://developers.google.com/gmail/api/reference/quota). A batch costs the sum of its calls.
 /// Costs of the current published table (quotas updated 2026-05-01). `get` calls cost three times more for `full`, `raw` and drafts'
@@ -62,6 +64,15 @@ public struct QuotaConfig: Sendable, Equatable {
     public var maxUnitsPerWindow: Int { unitsPerMinute + burstUnits }
 }
 
+/// What the quota is making calls do right now, for the footer.
+public enum QuotaWait: Sendable, Equatable {
+    case none
+    /// A call has been asleep for a few seconds waiting for its turn.
+    case slow
+    /// Gmail answered "rate limit exceeded": every call of the account waits until the cooldown is over.
+    case cooldown(remaining: TimeInterval)
+}
+
 /// Per-account limiter (GCRA): `acquire` reserves units synchronously in arrival order, then sleeps until they are due.
 public actor QuotaGovernor {
     private let config: QuotaConfig
@@ -78,7 +89,27 @@ public actor QuotaGovernor {
     public static let backgroundBurstUnits = 240
     /// How long a background call waits before it looks again at whether the foreground is idle.
     public static let backgroundPoll: TimeInterval = 0.5
+    /// The longest a call waits for its turn; after that it fails (`GmailError.quotaTimeout`) instead of holding a sync cycle or a page load.
+    public static let maxWait: TimeInterval = 60
+    /// Waits longer than this are written to the log.
+    static let slowWait: TimeInterval = 1
+    /// First cooldown after Gmail's "rate limit exceeded"; doubles with each hit in a row, up to `maxCooldown`.
+    public static let baseCooldown: TimeInterval = 15
+    public static let maxCooldown: TimeInterval = 120
+    /// How long the prefetch stays away after a rate limit (twice that after a repeated one).
+    public static let backgroundPause: TimeInterval = 300
+    /// After the cooldown the bulk lane lets the interactive call (the thread the user is opening) go first.
+    static let bulkGrace: TimeInterval = 2
+    /// A wait that long shows as "Waiting for Gmail…".
+    static let visibleWait: TimeInterval = 3
     public private(set) var unitsCharged = 0
+    private var cooldownUntil: TimeInterval = 0
+    private var backgroundPausedUntil: TimeInterval = 0
+    private var lastHit: TimeInterval?
+    private var hitsInARow = 0
+    private var slowWaiters = 0
+    private var observer: (@Sendable (QuotaWait) -> Void)?
+    private var reported = QuotaWait.none
 
     public init(config: QuotaConfig = .production, clock: GmailClock = .system) {
         self.config = config
@@ -93,6 +124,71 @@ public actor QuotaGovernor {
         unlimited = true
     }
 
+    /// Called with the new state whenever it changes (a cooldown starts, a long wait starts or ends).
+    public func setObserver(_ observer: (@Sendable (QuotaWait) -> Void)?) {
+        self.observer = observer
+    }
+
+    public var state: QuotaWait {
+        let remaining = cooldownUntil - clock.now()
+        if remaining > 0 { return .cooldown(remaining: remaining) }
+        return slowWaiters > 0 ? .slow : .none
+    }
+
+    public var cooldownRemaining: TimeInterval { max(cooldownUntil - clock.now(), 0) }
+    /// How long the prefetch must keep away.
+    public var backgroundPauseRemaining: TimeInterval { max(backgroundPausedUntil - clock.now(), 0) }
+
+    /// Gmail said the rate limit was exceeded (429, or 403 with a rate reason): the whole account stops for the cooldown (at least
+    /// `Retry-After`), and the prefetch for much longer. After it, the interactive lane goes first.
+    public func noteRateLimited(operation: String, retryAfter: TimeInterval?) {
+        let now = clock.now()
+        if let last = lastHit, now - last > Self.backgroundPause { hitsInARow = 0 }
+        hitsInARow += 1
+        lastHit = now
+        let growing = min(Self.baseCooldown * pow(2, Double(hitsInARow - 1)), Self.maxCooldown)
+        let cooldown = max(growing, min(retryAfter ?? 0, 300))
+        cooldownUntil = max(cooldownUntil, now + cooldown)
+        backgroundPausedUntil = max(backgroundPausedUntil, now + Self.backgroundPause * Double(min(hitsInARow, 2)))
+        let hits = hitsInARow
+        GNLog.quota.error(
+            "rate limited op=\(operation, privacy: .public) hits=\(hits, privacy: .public) cooldown=\(cooldown, privacy: .public) s"
+        )
+        report()
+    }
+
+    private func report() {
+        let now = state
+        guard now != reported else { return }
+        reported = now
+        observer?(now)
+    }
+
+    /// Sleeps until the cooldown that applies to the lane is over (the call's own deadline still counts).
+    private func waitOutCooldown(lane: QuotaLane, started: TimeInterval) async throws {
+        // Never rate limited: nothing to wait out (and no grace period to add).
+        guard cooldownUntil > 0 else { return }
+        while true {
+            let target = lane == .bulk ? cooldownUntil + Self.bulkGrace : cooldownUntil
+            let remaining = target - clock.now()
+            if remaining <= 0 { return }
+            if remaining > Self.maxWait || clock.now() - started > Self.maxWait { throw timeout(units: 0) }
+            try await clock.sleep(min(remaining, 1))
+        }
+    }
+
+    /// A sleep that shows as "Waiting for Gmail…" when it is long.
+    private func sleepVisibly(_ seconds: TimeInterval) async throws {
+        guard seconds > Self.visibleWait else { return try await clock.sleep(seconds) }
+        slowWaiters += 1
+        report()
+        defer {
+            slowWaiters -= 1
+            report()
+        }
+        try await clock.sleep(seconds)
+    }
+
     /// Reserves `units` and waits until the budget allows them. Requests bigger than the burst are paid in time.
     /// Calls made inside `QuotaLane.bulk` (page downloads) never reserve far ahead: they wait until the backlog is under 80% of the burst,
     /// so the small calls of a sync cycle (history, labels) always find room and are never queued behind a page's worth of downloads.
@@ -102,38 +198,65 @@ public actor QuotaGovernor {
         guard !unlimited else { return }
         let interval = 60.0 / Double(config.unitsPerMinute)
         let tolerance = Double(config.burstUnits) * interval
-        if QuotaLane.current == .background {
-            try await acquireBackground(units, interval: interval, tolerance: tolerance)
+        let started = clock.now()
+        let lane = QuotaLane.current
+        defer {
+            let waited = clock.now() - started
+            if waited > Self.slowWait {
+                let name = String(describing: lane)
+                GNLog.quota.info("waited lane=\(name, privacy: .public) units=\(units, privacy: .public) seconds=\(waited, privacy: .public)")
+            }
+        }
+        if lane == .background {
+            // The prefetch does not wait out a rate limit: it is turned away and tries again later (see `backgroundPauseRemaining`).
+            if backgroundPauseRemaining > 0 || cooldownRemaining > 0 { throw timeout(units: units) }
+            try await acquireBackground(units, interval: interval, tolerance: tolerance, started: started)
             return
         }
         foregroundWaiting += 1
         defer { foregroundWaiting -= 1 }
-        if QuotaLane.current == .bulk {
+        try await waitOutCooldown(lane: lane, started: started)
+        if lane == .bulk {
             let limit = tolerance * 0.8
             while true {
                 let backlog = theoreticalArrival - clock.now()
                 // The margin keeps float rounding from turning the last wait into an endless loop of tiny ones.
                 guard backlog > limit + 0.001 else { break }
-                try await clock.sleep(backlog - limit)
+                try checkDeadline(started: started)
+                try await sleepVisibly(backlog - limit)
             }
         }
         let now = clock.now()
         let start = max(theoreticalArrival, now)
         let arrival = start + Double(units) * interval
-        theoreticalArrival = arrival
         let wait = arrival - tolerance - now
+        // Too far ahead to be worth waiting for: refuse before reserving, so the budget is not spent on a call that never goes out.
+        if wait > Self.maxWait { throw timeout(units: units) }
+        theoreticalArrival = arrival
         if wait > 0 {
-            try await clock.sleep(wait)
+            try await sleepVisibly(wait)
         }
+    }
+
+    private func checkDeadline(started: TimeInterval) throws {
+        if clock.now() - started > Self.maxWait { throw timeout(units: 0) }
+    }
+
+    private func timeout(units: Int) -> GmailError {
+        let lane = String(describing: QuotaLane.current)
+        GNLog.quota.error("wait exceeded \(Self.maxWait, privacy: .public) s lane=\(lane, privacy: .public) units=\(units, privacy: .public)")
+        return GmailError.quotaTimeout
     }
 
     /// The background lane only spends what the foreground leaves unused. It waits while any interactive or bulk call is asleep in `acquire`
     /// or has a backlog of more than a tenth of the burst reserved, then pays at `backgroundShare` of the rate, so a prefetch can never use
     /// more than that share of the minute whatever the foreground does. Its units are also booked on the shared clock, so what it spends
     /// is never spent twice.
-    private func acquireBackground(_ units: Int, interval: TimeInterval, tolerance: TimeInterval) async throws {
+    private func acquireBackground(_ units: Int, interval: TimeInterval, tolerance: TimeInterval, started: TimeInterval) async throws {
         let idleBacklog = tolerance * 0.1 + 0.001
+        // The background lane may wait a long time for a busy foreground; its deadline is longer, and it is only the prefetch that gives up.
         while foregroundWaiting > 0 || theoreticalArrival - clock.now() > idleBacklog {
+            if clock.now() - started > Self.maxWait * 5 { throw timeout(units: units) }
             try await clock.sleep(Self.backgroundPoll)
         }
         let now = clock.now()

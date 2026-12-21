@@ -224,10 +224,12 @@ extension GmailClient {
             (data, response) = try await transport(request, operation: "batch")
         }
         guard (200..<300).contains(response.statusCode) else {
-            throw GmailError.parse(
+            let error = GmailError.parse(
                 operation: "batch", status: response.statusCode, data: data,
                 retryAfter: response.value(forHTTPHeaderField: "Retry-After")
             )
+            if error.failure == .rateLimited { await governor.noteRateLimited(operation: "batch", retryAfter: error.retryAfter) }
+            throw error
         }
         guard let responseBoundary = BatchCodec.boundary(fromContentType: response.value(forHTTPHeaderField: "Content-Type")) else {
             throw GmailError.batch("batch response without boundary")

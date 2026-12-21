@@ -2,6 +2,7 @@ import Foundation
 import GNCore
 import GNGmail
 import GNStore
+import os
 
 /// Keeps one account's rows in the store up to date with Gmail, and replays the user's actions to it.
 ///
@@ -25,6 +26,10 @@ public actor AccountSync {
     private var runner: Task<Void, Never>?
     var cycleRunning = false
     private var rerunRequested = false
+    /// Changes whenever a cycle starts or is abandoned: a cycle that was given up on never writes a status afterwards.
+    private var cycleGeneration = 0
+    /// Signs of life of the running cycle; the watchdog gives up on one that shows none for `cycleStallDeadline`.
+    let heartbeat: Heartbeat
 
     var lastSync: Date?
     /// The background prefetch of bodies (`AccountSync+Prefetch.swift`).
@@ -53,6 +58,7 @@ public actor AccountSync {
         self.store = store
         self.config = config
         self.clock = clock
+        heartbeat = Heartbeat(now: clock.now)
         (events, eventContinuation) = AsyncStream<SyncEvent>.makeStream(bufferingPolicy: .unbounded)
     }
 
@@ -61,6 +67,10 @@ public actor AccountSync {
     /// Starts the background loop: a cycle now, then one every poll interval, on a wake, or when something falls due.
     public func start() {
         guard runner == nil else { return }
+        let client = self.client
+        Task {
+            await client.setQuotaObserver { [weak self] state in Task { await self?.quotaChanged(state) } }
+        }
         runner = Task { [weak self] in await self?.run() }
     }
 
@@ -99,6 +109,15 @@ public actor AccountSync {
 
     public func pushDisconnected() {
         pushConnected = false
+    }
+
+    /// The quota governor's state changed: told to the footer.
+    func quotaChanged(_ state: QuotaWait) {
+        switch state {
+        case .none: emit(.waiting(.none))
+        case .slow: emit(.waiting(.slow))
+        case let .cooldown(remaining): emit(.waiting(.cooldown(until: clock.now().addingTimeInterval(remaining))))
+        }
     }
 
     func emit(_ kind: SyncEvent.Kind) {
@@ -195,14 +214,39 @@ public actor AccountSync {
             return false
         }
         cycleRunning = true
-        defer { cycleRunning = false }
+        cycleGeneration += 1
+        let generation = cycleGeneration
+        heartbeat.beat()
+        let started = clock.now()
+        GNLog.sync.info("cycle start quiet=\(quiet, privacy: .public)")
+        var succeeded = false
+        do {
+            succeeded = try await clock.withDeadline(config.cycleStallDeadline, heartbeat: heartbeat) {
+                await self.runCycles(quiet: quiet, generation: generation)
+            }
+        } catch {
+            // A stalled cycle is abandoned (it may be waiting on something that never answers) and must not write anything afterwards.
+            cycleGeneration += 1
+            quietCycle = false
+            if case SyncError.timedOut = error {
+                GNLog.sync.error("cycle stalled, abandoned after \(self.config.cycleStallDeadline, privacy: .public) s without activity")
+                fail(with: error)
+            }
+        }
+        cycleRunning = false
+        let seconds = clock.now().timeIntervalSince(started)
+        GNLog.sync.info("cycle end ok=\(succeeded, privacy: .public) seconds=\(seconds, privacy: .public)")
+        return succeeded
+    }
+
+    private func runCycles(quiet: Bool, generation: Int) async -> Bool {
         var succeeded = true
         var silent = quiet
         repeat {
             rerunRequested = false
-            succeeded = await cycle(quiet: silent)
+            succeeded = await cycle(quiet: silent, generation: generation)
             silent = false
-        } while rerunRequested && !Task.isCancelled
+        } while rerunRequested && !Task.isCancelled && generation == cycleGeneration
         return succeeded
     }
 
@@ -213,7 +257,7 @@ public actor AccountSync {
         setStatus(.syncing)
     }
 
-    private func cycle(quiet: Bool) async -> Bool {
+    private func cycle(quiet: Bool, generation: Int) async -> Bool {
         var silent = false
         if quiet, case .idle = status {
             let waiting = (try? await store.pendingOperations(accountID: accountID))?.count ?? 1
@@ -223,17 +267,23 @@ public actor AccountSync {
         defer { quietCycle = false }
         if !silent { setStatus(.syncing) }
         await flushOperations(force: false)
+        heartbeat.beat()
         var failure: (any Error)?
         do { try await syncMail() } catch { failure = error }
+        heartbeat.beat()
         if failure != nil { quietCycle = false }
         // Queued sends and snoozes run even when the pull failed: offline, a send reports that it is waiting.
         await processDueSends()
         await wakeDueSnoozes()
+        heartbeat.beat()
+        guard generation == cycleGeneration else { return false }
         if let failure {
+            GNLog.sync.error("cycle failed: \(logText(failure), privacy: .public)")
             fail(with: failure)
             return false
         }
         await refreshSecondary()
+        guard generation == cycleGeneration else { return false }
         let finished = clock.now()
         lastSync = finished
         if quietCycle {

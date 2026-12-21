@@ -1,4 +1,5 @@
 import Foundation
+import GNCore
 import GNGmail
 
 /// How a failure is told to the UI and what the engine does next.
@@ -11,6 +12,10 @@ enum SyncFailure {
 
     init(_ error: any Error) {
         guard let gmail = error as? GmailError else {
+            if let sync = error as? SyncError, sync == .timedOut {
+                self = .transient("Timed out. Try again.")
+                return
+            }
             self = .permanent(String(describing: type(of: error)))
             return
         }
@@ -19,6 +24,8 @@ enum SyncFailure {
             self = transient ? .offline : .loginExpired
         case let .transport(_, kind, message):
             self = kind == .connect ? .offline : .transient(message)
+        case .quotaTimeout:
+            self = .transient("Busy. Try again.")
         case .historyExpired, .invalidArgument, .decoding, .batch:
             self = .permanent(Self.text(gmail))
         case let .api(api):
@@ -41,6 +48,7 @@ enum SyncFailure {
         case let .transport(operation, _, _): "\(operation): network error"
         case let .auth(message, _): message
         case .historyExpired: "history expired"
+        case .quotaTimeout: "quota wait timed out"
         case let .invalidArgument(message): message
         case let .decoding(operation, _): "\(operation): unexpected answer"
         case let .batch(message): message
@@ -62,4 +70,12 @@ enum SyncFailure {
         case let .transient(text), let .permanent(text): text
         }
     }
+}
+
+/// An error as the log may carry it: operation, status and reason for Gmail's errors, the type name otherwise. Never a message that could
+/// quote the mailbox.
+func logText(_ error: any Error) -> String {
+    if let gmail = error as? GmailError { return SyncFailure.text(gmail) }
+    if let sync = error as? SyncError { return "sync: \(sync)" }
+    return GNLog.errorKind(error)
 }

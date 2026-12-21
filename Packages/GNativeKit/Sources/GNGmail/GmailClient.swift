@@ -72,6 +72,16 @@ public final class GmailClient: Sendable {
         self.peopleHost = peopleHost
     }
 
+    /// Follows the quota: a cooldown after "rate limit exceeded", a long wait for the budget (for the footer).
+    public func setQuotaObserver(_ observer: (@Sendable (QuotaWait) -> Void)?) async {
+        await governor.setObserver(observer)
+    }
+
+    /// How long the background download must keep away after a rate limit.
+    public var backgroundPauseRemaining: TimeInterval {
+        get async { await governor.backgroundPauseRemaining }
+    }
+
     public var unitsCharged: Int {
         get async { await governor.unitsCharged }
     }
@@ -96,12 +106,14 @@ public final class GmailClient: Sendable {
                 continue
             }
             guard (200..<300).contains(response.statusCode) else {
-                throw GmailError.parse(
+                let error = GmailError.parse(
                     operation: call.operation,
                     status: response.statusCode,
                     data: data,
                     retryAfter: response.value(forHTTPHeaderField: "Retry-After")
                 )
+                if error.failure == .rateLimited { await governor.noteRateLimited(operation: call.operation, retryAfter: error.retryAfter) }
+                throw error
             }
             return data
         }

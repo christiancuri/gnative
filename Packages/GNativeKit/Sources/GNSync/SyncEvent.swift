@@ -27,6 +27,16 @@ public struct SyncEvent: Sendable, Equatable {
         /// Snoozed threads came back to the Inbox.
         case snoozeWoke(threadIDs: [String])
         case contactsChanged
+        /// The quota is holding the account's calls back (a long wait, or Gmail's rate limit): the footer says so instead of "Syncing…".
+        case waiting(Waiting)
+    }
+
+    public enum Waiting: Sendable, Equatable {
+        case none
+        /// A call has been waiting a few seconds for its turn.
+        case slow
+        /// Gmail's rate limit: nothing goes out until `until`.
+        case cooldown(until: Date)
     }
 }
 
@@ -71,6 +81,8 @@ public enum SyncError: Error, Sendable, Equatable {
     case invalid(String)
     case missingHistoryID
     case accountNotFound
+    /// An operation did not finish (or show any sign of life) in its time; it was abandoned so the UI never waits on it for good.
+    case timedOut
 }
 
 /// The engine's clock, injectable for tests.

@@ -2,6 +2,16 @@ import Foundation
 @testable import GNCore
 import Testing
 
+@Suite("GNCore sync waiting text") struct SyncWaitingTextTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func countsDownAndFallsBackWhenTheTimeIsUp() {
+        #expect(SyncWaitingText.make(until: now.addingTimeInterval(12), now: now) == "Gmail limit reached — retrying in 12s")
+        #expect(SyncWaitingText.make(until: now.addingTimeInterval(0.2), now: now) == "Gmail limit reached — retrying in 1s")
+        #expect(SyncWaitingText.make(until: now.addingTimeInterval(-3), now: now) == "Waiting for Gmail…")
+    }
+}
+
 @Suite("GNCore update status text") struct UpdateStatusTextTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)

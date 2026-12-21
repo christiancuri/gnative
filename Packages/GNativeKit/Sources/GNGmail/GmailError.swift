@@ -66,13 +66,15 @@ public enum GmailError: Error, Sendable, Equatable {
     case invalidArgument(String)
     case decoding(operation: String, message: String)
     case batch(String)
+    /// The quota governor could not make room for the call within `QuotaGovernor.maxWait`: nothing was sent.
+    case quotaTimeout
 
     public var failure: Failure {
         switch self {
         case let .api(error): error.failure
         case let .transport(_, kind, _): kind == .connect ? .neverSent : .ambiguous
         case let .auth(_, transient): transient ? .neverSent : .permanent
-        case .historyExpired, .invalidArgument, .decoding, .batch: .permanent
+        case .historyExpired, .invalidArgument, .decoding, .batch, .quotaTimeout: .permanent
         }
     }
 

@@ -6,6 +6,10 @@ import SwiftUI
 struct GeneralPane: View {
     let model: SettingsModel
     @State private var reader = DefaultMailReader.current()
+    @State private var preview = CodeHUDPreview()
+
+    private var hudPosition: CodeHUDPosition { model.preferences.app.general.codeHUDPosition }
+    private var hudOffset: Double { model.preferences.app.general.codeHUDOffset }
 
     var body: some View {
         SettingsColumns {
@@ -21,7 +25,16 @@ struct GeneralPane: View {
                     SwitchRow(title: "Show a pop-up when a code arrives in the background", isOn: model.binding(\.general.showLoginCodeHUD))
                     SwitchRow(title: "Copy the code automatically", isOn: model.binding(\.general.copyLoginCodeAutomatically))
                     SwitchRow(title: "Clear the clipboard 90 seconds after copying a code", isOn: model.binding(\.general.clearClipboardAfterCode))
-                    PopupRow(title: "Pop-up Position", selection: model.binding(\.general.codeHUDPosition), label: \.settingsTitle)
+                    GNSettingsRow("Pop-up Position") {
+                        HStack(spacing: 8) {
+                            GNPopup(
+                                selection: model.binding(\.general.codeHUDPosition),
+                                options: CodeHUDPosition.allCases.map { .init($0.settingsTitle, value: $0) }
+                            )
+                            Button("Preview") { preview.show(position: hudPosition, offset: hudOffset) }
+                                .buttonStyle(GNSecondaryButtonStyle())
+                        }
+                    }
                     GNSettingsRow("Distance from Edge", hint: "How far the pop-up sits from the top or bottom of the screen.") {
                         HStack(spacing: 10) {
                             Slider(value: model.binding(\.general.codeHUDOffset), in: CodeHUDPlacement.offsetRange, step: 10)
@@ -54,6 +67,10 @@ struct GeneralPane: View {
                 PreviewPanel { LoginCodePreview() }
             }
         }
+        // While the preview is up, the controls move it live.
+        .onChange(of: hudPosition) { preview.update(position: hudPosition, offset: hudOffset) }
+        .onChange(of: hudOffset) { preview.update(position: hudPosition, offset: hudOffset) }
+        .onDisappear { preview.dismiss() }
     }
 }
 

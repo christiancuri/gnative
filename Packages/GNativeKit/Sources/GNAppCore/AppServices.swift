@@ -100,6 +100,11 @@ public actor AppServices {
     var statuses: [AccountID: AccountSyncStatus] = [:]
     var progress: [AccountID: (done: Int, total: Int)] = [:]
     var lastSync: [AccountID: Date] = [:]
+    /// When each account last showed it is working (a "syncing" status or a count); the footer ignores work older than `syncStaleAfter`.
+    var syncActivity: [AccountID: Date] = [:]
+    var syncWatchdogs: [AccountID: Task<Void, Never>] = [:]
+    /// What the quota is doing to each account's calls (Gmail's rate limit, a long wait), and since when.
+    var quotaWaits: [AccountID: (wait: SyncEvent.Waiting, since: Date)] = [:]
     var delivered: [String: DeliveredNotification] = [:]
     var pump: Task<Void, Never>?
     /// The Google sign-in in progress, if any (`addAccount` or `reauthenticate`). At most one at a time.

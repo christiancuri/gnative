@@ -34,6 +34,13 @@ public struct SyncConfig: Sendable {
     public var journalPruneInterval: TimeInterval = 600
     /// A cycle that finds nothing republishes "synced" only when the last published time is older than this.
     public var quietStatusInterval: TimeInterval = 45
+    /// A sync cycle that has done nothing (no event, no thread stored) for this long is abandoned and reported as failed, so "Syncing…"
+    /// can never stay on for good. A slow cycle that keeps working is never cut.
+    public var cycleStallDeadline: TimeInterval = 120
+    /// Hard limit of one user-triggered load (a page, a mailbox's first page, a conversation's bodies); after it the call fails visibly.
+    public var operationDeadline: TimeInterval = 30
+    /// Opening a conversation (its bodies) gives up sooner: the reader shows what the store has instead of waiting on retries and quota.
+    public var threadOpenDeadline: TimeInterval = 20
     /// The background download of bodies nobody opened yet (SW-74).
     public var prefetch = PrefetchPolicy()
 
