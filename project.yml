@@ -1,0 +1,129 @@
+# gnative for macOS: XcodeGen spec. Single source of truth for identifiers, signing,
+# entitlements and Info.plist keys. Run `make gen` after editing; never edit the generated
+# gnative.xcodeproj (it is gitignored).
+name: gnative
+
+options:
+  bundleIdPrefix: dev.christiancuri
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: false
+
+packages:
+  GNativeKit:
+    path: Packages/GNativeKit
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    # Keep in sync with SPARKLE_VERSION in scripts/sparkle-tools.sh.
+    exactVersion: 2.10.0
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: "YES"
+    ARCHS: arm64
+    EXCLUDED_ARCHS: x86_64
+    ONLY_ACTIVE_ARCH: "YES"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    # No team in the repo: `make build` passes DEVELOPMENT_TEAM (from $TEAM_ID or the
+    # gitignored .team-id file) on the xcodebuild command line.
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: Apple Development
+    DEVELOPMENT_TEAM: "$(TEAM_ID)"
+    ENABLE_HARDENED_RUNTIME: "YES"
+    DEAD_CODE_STRIPPING: "YES"
+    MARKETING_VERSION: "0.2.0"
+    # Placeholder (0) for local builds; Release builds fail with it (see preBuildScripts).
+    CURRENT_PROJECT_VERSION: "0"
+
+targets:
+  GNative:
+    type: application
+    platform: macOS
+    sources:
+      - path: GNative
+        excludes:
+          - Info.plist
+          - GNative.entitlements
+    dependencies:
+      - package: GNativeKit
+        product: GNCore
+      - package: GNativeKit
+        product: GNDesign
+      - package: GNativeKit
+        product: GNStore
+      - package: GNativeKit
+        product: GNGmail
+      - package: GNativeKit
+        product: GNAuth
+      - package: GNativeKit
+        product: GNMime
+      - package: GNativeKit
+        product: GNSync
+      - package: GNativeKit
+        product: GNSearch
+      - package: GNativeKit
+        product: GNPush
+      - package: GNativeKit
+        product: GNAI
+      - package: GNativeKit
+        product: GNAvatar
+      - package: GNativeKit
+        product: GNWeb
+      - package: GNativeKit
+        product: GNAppCore
+      - package: Sparkle
+    preBuildScripts:
+      # Sparkle compares CFBundleVersion: a Release build must carry a real, growing build
+      # number. scripts/release.sh passes CURRENT_PROJECT_VERSION.
+      - name: Require release build number
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "$CONFIGURATION" = "Release" ] && [ "$CURRENT_PROJECT_VERSION" = "0" ]; then
+            echo "error: Release builds need a real build number. Use scripts/release.sh (or make release)."
+            exit 1
+          fi
+    settings:
+      base:
+        PRODUCT_NAME: gnative
+        PRODUCT_MODULE_NAME: GNative
+        PRODUCT_BUNDLE_IDENTIFIER: dev.christiancuri.gnative
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COMBINE_HIDPI_IMAGES: "YES"
+        ENABLE_PREVIEWS: "YES"
+    info:
+      path: GNative/Info.plist
+      properties:
+        CFBundleDisplayName: gnative
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.christiancuri.gnative.mailto
+            CFBundleURLSchemes:
+              - mailto
+        LSApplicationCategoryType: public.app-category.productivity
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: © Christian Curi
+        SUFeedURL: https://github.com/christiancuri/gnative/releases/latest/download/appcast.xml
+        # EdDSA public key; the private key lives in the login keychain (`make sparkle-key`).
+        SUPublicEDKey: 5f7iWPZDUcmowXPI9SfxKVEvZ1Ks/wz5AJ1a1M+3S+Y=
+        SUEnableAutomaticChecks: true
+        # Hourly (Sparkle's minimum interval).
+        SUScheduledCheckInterval: 3600
+    entitlements:
+      path: GNative/GNative.entitlements
+      # Not sandboxed (D-30; Sparkle replaces the bundle in place). Hardened runtime only.
+      properties: {}
+
+schemes:
+  gnative:
+    build:
+      targets:
+        GNative: all
+    run:
+      config: Debug
+    archive:
+      config: Release

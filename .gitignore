@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+
+# Xcode: generated project (regenerate with `make gen`)
+gnative.xcodeproj
+*.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Signing: the development team id is local only
+.team-id
+
+# Secrets, signing material, Sparkle keys
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+secrets/
+*.pem
+*_private_key*
+
+# Legacy Rust app: build output
+legacy/target/
+legacy/dist/
+legacy/tools/fidelity/.build/
+*.profraw
+
+# Local scratch
+.sc/
+.pending-teardown
