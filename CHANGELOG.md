@@ -3,6 +3,11 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.3.9
+
+- **Quitting no longer affects your other devices**: closing gnative used to turn off Gmail push for the whole mailbox, so gnative on another device could stop getting new mail right away. It now leaves push on.
+- **Removing an account stays on this Mac**: it deletes the local mail and sign-in only. If you also want to revoke gnative's access to the Google account, tick the new option in the confirmation. That may sign out gnative on your other devices.
+
 ## 0.3.8
 
 - **Sign-in code banner**: opening a verification email shows the code at the top of the conversation in large digits with a Copy Code button (⇧⌘C). When a thread holds several code emails, it shows the latest one. Copying marks the thread read and respects the clear-clipboard setting. Magic-link emails get an "Open Sign-in Link" button.
