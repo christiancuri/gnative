@@ -6,15 +6,22 @@ namespace GNative.Desktop.Launch;
 /// <summary>
 /// Command line of the app: <c>--theme light|dark</c> forces the theme (screenshots; default follows the system),
 /// <c>--fixtures</c> uses the fictitious mailbox (the only data source until the data phase),
-/// <c>--size WIDTHxHEIGHT</c> sizes the window. <c>win run</c> cannot pass environment variables, so everything is an argument.
+/// <c>--size WIDTHxHEIGHT</c> sizes the window, <c>--threads N</c> fills the fixture mailbox with N generated conversations
+/// (list stress runs; without it the hand-written fixtures are used). <c>win run</c> cannot pass environment variables, so everything is an argument.
 /// </summary>
 public sealed record LaunchOptions
 {
+    /// <summary>Upper bound of <c>--threads</c>, so a typo cannot ask for gigabytes.</summary>
+    public const int MaxThreads = 1_000_000;
+
     public GnTheme? Theme { get; init; }
 
     public bool Fixtures { get; init; } = true;
 
     public (int Width, int Height)? WindowSize { get; init; }
+
+    /// <summary>Number of generated fictitious conversations (1 to 1,000,000), or null for the hand-written fixtures.</summary>
+    public int? ThreadCount { get; init; }
 
     /// <summary>Arguments that were not understood; the app ignores them but tests can see them.</summary>
     public IReadOnlyList<string> Unrecognized { get; init; } = [];
@@ -38,6 +45,10 @@ public sealed record LaunchOptions
                     break;
                 case "--size" when index + 1 < args.Count && TrySize(args[index + 1], out var size):
                     options = options with { WindowSize = size };
+                    index++;
+                    break;
+                case "--threads" when index + 1 < args.Count && TryCount(args[index + 1], out var count):
+                    options = options with { ThreadCount = count };
                     index++;
                     break;
                 default:
@@ -64,6 +75,9 @@ public sealed record LaunchOptions
                 return false;
         }
     }
+
+    private static bool TryCount(string text, out int count) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count) && count is >= 1 and <= MaxThreads;
 
     private static bool TrySize(string text, out (int Width, int Height) size)
     {

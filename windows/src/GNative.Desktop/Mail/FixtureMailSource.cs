@@ -17,12 +17,28 @@ public sealed class FixtureMailSource : IMailSource
     public static readonly DateTimeOffset FixedNow = DateTimeOffset.FromUnixTimeSeconds(1_797_588_000);
 
     private readonly List<Record> _records;
+    private readonly List<Record> _newestFirst;
+    private Tally? _tally;
     private readonly List<RailAccount> _accounts;
     private readonly Dictionary<AccountId, List<SidebarLabel>> _labels;
 
+    private int _incoming;
+
+    /// <summary>The hand-written mailbox of the screenshots.</summary>
     public FixtureMailSource()
+        : this(null)
     {
-        _records = [.. PersonalItems().Concat(NodoItems()).Concat(AtelierItems())];
+    }
+
+    /// <summary>
+    /// With <paramref name="generatedThreads"/> the mailbox holds that many deterministic, generated conversations instead
+    /// of the hand-written ones (list stress runs, <c>--threads N</c>).
+    /// </summary>
+    public FixtureMailSource(int? generatedThreads)
+    {
+        _records = generatedThreads is { } count
+            ? Generate(count)
+            : [.. PersonalItems().Concat(NodoItems()).Concat(AtelierItems())];
         _accounts =
         [
             new(Personal, "Personal", "lia@personal.example"),
@@ -30,6 +46,8 @@ public sealed class FixtureMailSource : IMailSource
             new(Atelier, "Atelier", "lia@atelier.example"),
         ];
         _labels = BuildLabels();
+        _newestFirst = [.. _records];
+        _newestFirst.Sort(NewestFirst);
     }
 
     public DateTimeOffset Now => FixedNow;
@@ -42,28 +60,58 @@ public sealed class FixtureMailSource : IMailSource
         _ => AccountPalette.Named("Citron"),
     };
 
-    public IReadOnlyList<RailAccount> Accounts() =>
-        [.. _accounts.Select(account => account with { Unread = UnreadInbox(account.Id) })];
+    /// <summary>
+    /// Test and measurement hook: a new unread conversation arrives in the inbox of <paramref name="account"/>, newer than
+    /// every other one. The caller tells the view model to refresh. Returns its key.
+    /// </summary>
+    public ThreadKey AddIncoming(AccountId account)
+    {
+        _incoming++;
+        var key = new ThreadKey(account, $"incoming-{_incoming}");
+        var row = new ThreadRow(key, "Newsroom Desk", $"Incoming conversation {_incoming}", "Just arrived", FixedNow.AddMinutes(_incoming)) { IsUnread = true };
+        var record = new Record(row, [SystemMailbox.Inbox]);
+        _records.Add(record);
+        var index = _newestFirst.BinarySearch(record, Comparer<Record>.Create(NewestFirst));
+        _newestFirst.Insert(index < 0 ? ~index : index, record);
+        _tally = null;
+        return key;
+    }
 
-    public IReadOnlyList<MailboxItem> Mailboxes() =>
-        [.. SystemMailboxInfo.All.Select(box =>
-            new MailboxItem(box, [.. _accounts.Select(account => new AccountCount(account.Id, Count(box, account.Id)))]))];
+    public IReadOnlyList<RailAccount> Accounts()
+    {
+        var counts = Counts();
+        return [.. _accounts.Select(account => account with { Unread = counts.UnreadInbox.GetValueOrDefault(account.Id) })];
+    }
 
-    public IReadOnlyList<SidebarLabel> Labels(AccountId account) =>
-        !_labels.TryGetValue(account, out var labels)
-            ? []
-            : [.. labels.Select(label => label with
-            {
-                Unread = _records.Count(record => record.Row.Key.Account == account && record.LabelIds.Contains(label.Id) && record.Row.IsUnread),
-            })];
+    public IReadOnlyList<MailboxItem> Mailboxes()
+    {
+        var counts = Counts();
+        return
+        [
+            .. SystemMailboxInfo.All.Select(box =>
+                new MailboxItem(box, [.. _accounts.Select(account => new AccountCount(account.Id, counts.Box.GetValueOrDefault((box, account.Id))))])),
+        ];
+    }
+
+    public IReadOnlyList<SidebarLabel> Labels(AccountId account)
+    {
+        if (!_labels.TryGetValue(account, out var labels))
+        {
+            return [];
+        }
+
+        var counts = Counts();
+        return [.. labels.Select(label => label with { Unread = counts.LabelUnread.GetValueOrDefault((account, label.Id)) })];
+    }
 
     public IReadOnlyList<ThreadRow> Threads(ThreadQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
         var rows = new List<ThreadRow>();
-        foreach (var record in _records.Where(record => query.Scope.Includes(record.Row.Key.Account)))
+        // The master list is kept in "newest first" order, so the common query needs no sort (a store answers from its index).
+        foreach (var record in _newestFirst)
         {
-            if (!Belongs(record, query.Mailbox))
+            if (!query.Scope.Includes(record.Row.Key.Account) || !Belongs(record, query.Mailbox))
             {
                 continue;
             }
@@ -82,23 +130,64 @@ public sealed class FixtureMailSource : IMailSource
             }
         }
 
-        var oldest = query.Sort == ListSort.Oldest;
-        rows.Sort((left, right) => ThreadRow.ListOrder(left, right, oldest));
+        if (query.Sort == ListSort.Oldest)
+        {
+            rows.Sort((left, right) => ThreadRow.ListOrder(left, right, oldestFirst: true));
+        }
+
         return rows;
     }
 
-    private int UnreadInbox(AccountId account) =>
-        _records.Count(record => record.Row.Key.Account == account && record.Boxes.Contains(SystemMailbox.Inbox) && record.Row.IsUnread);
+    private static int NewestFirst(Record left, Record right) => ThreadRow.ListOrder(left.Row, right.Row);
 
-    private int Count(SystemMailbox box, AccountId account)
+    /// <summary>Counters of the sidebar and the rail, computed in one pass and kept until a conversation arrives.</summary>
+    private Tally Counts()
     {
-        var mine = _records.Where(record => record.Row.Key.Account == account && record.Boxes.Contains(box)).ToList();
-        return box switch
+        if (_tally is { } cached)
         {
-            SystemMailbox.Inbox => mine.Count(record => record.Row.IsUnread),
-            SystemMailbox.Spam or SystemMailbox.Starred or SystemMailbox.Snoozed or SystemMailbox.Drafts => mine.Count,
-            _ => 0,
-        };
+            return cached;
+        }
+
+        var tally = new Tally();
+        foreach (var record in _records)
+        {
+            var account = record.Row.Key.Account;
+            var unread = record.Row.IsUnread;
+            foreach (var box in record.Boxes)
+            {
+                var add = box switch
+                {
+                    SystemMailbox.Inbox => unread ? 1 : 0,
+                    SystemMailbox.Spam or SystemMailbox.Starred or SystemMailbox.Snoozed or SystemMailbox.Drafts => 1,
+                    _ => 0,
+                };
+                tally.Box[(box, account)] = tally.Box.GetValueOrDefault((box, account)) + add;
+                if (box == SystemMailbox.Inbox && unread)
+                {
+                    tally.UnreadInbox[account] = tally.UnreadInbox.GetValueOrDefault(account) + 1;
+                }
+            }
+
+            if (unread)
+            {
+                foreach (var label in record.LabelIds)
+                {
+                    tally.LabelUnread[(account, label)] = tally.LabelUnread.GetValueOrDefault((account, label)) + 1;
+                }
+            }
+        }
+
+        _tally = tally;
+        return tally;
+    }
+
+    private sealed class Tally
+    {
+        public Dictionary<(SystemMailbox Box, AccountId Account), int> Box { get; } = [];
+
+        public Dictionary<AccountId, int> UnreadInbox { get; } = [];
+
+        public Dictionary<(AccountId Account, string Label), int> LabelUnread { get; } = [];
     }
 
     private static bool Belongs(Record record, MailboxSelection mailbox) => mailbox switch
@@ -111,6 +200,58 @@ public sealed class FixtureMailSource : IMailSource
     };
 
     // Content
+
+    private static readonly string[] FirstNames = ["Ada", "Bruno", "Carla", "Davi", "Elisa", "Fabio", "Gina", "Hugo", "Iris", "Jonas", "Kira", "Luca"];
+    private static readonly string[] LastNames = ["Marlow", "Okafor", "Pereira", "Quintela", "Rosas", "Silvano", "Tavares", "Ueda", "Valente", "Wexler"];
+    private static readonly string[] Services = ["Pixwave", "Linearly", "Notebook", "Deploybot", "Statuspage"];
+    private static readonly string[] Topics = ["roadmap", "invoice", "contract", "launch plan", "design review", "travel", "budget", "hiring", "incident", "offsite"];
+
+    /// <summary>
+    /// N deterministic conversations across the three accounts, all in the inbox, one every three minutes going back from
+    /// <see cref="FixedNow"/>. Every row state of the design shows up at a fixed rhythm (unread, attachment, starred, pinned,
+    /// sign-in code, several messages, automatic sender, snoozed, scheduled, draft). Names are made up.
+    /// </summary>
+    private static List<Record> Generate(int count)
+    {
+        var records = new List<Record>(count);
+        string[] prefixes = ["p-g", "n-g", "a-g"];
+        AccountId[] accounts = [Personal, Nodo, Atelier];
+        string[][] labelIds = [["apt", "family", "receipts", "travel"], ["clients", "hiring", "incidents", "invoices"], ["logos", "moodboards", "invoices", "prospects"]];
+        for (var i = 0; i < count; i++)
+        {
+            var slot = i % 3;
+            var automatic = i % 7 == 0;
+            var sender = automatic ? Services[(i / 7) % Services.Length] : $"{FirstNames[i % FirstNames.Length]} {LastNames[(i / FirstNames.Length) % LastNames.Length]}";
+            var topic = Topics[(i / 3) % Topics.Length];
+            var row = new ThreadRow(
+                new ThreadKey(accounts[slot], $"{prefixes[slot]}{i}"),
+                sender,
+                $"{char.ToUpperInvariant(topic[0])}{topic[1..]} update {i}",
+                i % 5 == 0 ? string.Empty : $"Notes for item {i}, please have a look",
+                FixedNow.AddMinutes(-3 * i))
+            {
+                MessageCount = i % 6 == 1 ? 2 + (i % 5) : 1,
+                IsUnread = i % 4 == 0,
+                HasAttachment = i % 9 == 0,
+                IsStarred = i % 11 == 0,
+                IsPinned = i % 997 == 0,
+                IsAutomatic = automatic,
+                Code = i % 101 == 0 ? (100_000 + (i % 900_000)).ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+                SnoozedUntil = i % 211 == 0 ? At(-1, 8, 0) : null,
+                ScheduledAt = i % 307 == 0 ? At(-1, 9, 30) : null,
+                IsDraft = i % 401 == 0,
+            };
+            var boxes = new HashSet<SystemMailbox> { SystemMailbox.Inbox };
+            if (row.IsStarred)
+            {
+                boxes.Add(SystemMailbox.Starred);
+            }
+
+            records.Add(new Record(row, boxes) { LabelIds = [labelIds[slot][(i / 3) % labelIds[slot].Length]] });
+        }
+
+        return records;
+    }
 
     private static DateTimeOffset At(int daysAgo, int hour, int minute) =>
         new(FixedNow.UtcDateTime.Date.AddDays(-daysAgo).AddHours(hour).AddMinutes(minute), TimeSpan.Zero);

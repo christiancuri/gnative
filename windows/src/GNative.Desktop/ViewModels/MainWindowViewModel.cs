@@ -17,7 +17,8 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly HashSet<AccountId> _expandedAccounts = [];
     private IReadOnlyList<RailAccount> _accountList = [];
     private List<ThreadRow> _rows = [];
-    private List<ThreadKey> _displayed = [];
+    private ThreadListEntry? _selectedEntry;
+    private int _selectedPosition = -1;
     private bool _rebuilding;
     private ListFilter _filter = ListFilter.All;
     private ListSort _sort = ListSort.Newest;
@@ -25,7 +26,8 @@ public sealed class MainWindowViewModel : ObservableObject
     private IReadOnlyList<AccountItemViewModel> _accounts = [];
     private AllAccountsItemViewModel? _allAccounts;
     private IReadOnlyList<SidebarItemViewModel> _sidebarItems = [];
-    private IReadOnlyList<ThreadListEntry> _entries = [];
+    private EntryList _entries = new();
+    private readonly Func<ThreadRow, ThreadRowViewModel> _makeRow;
     private string _sidebarTitle = string.Empty;
     private string _sidebarSubtitle = string.Empty;
     private string _listTitle = string.Empty;
@@ -46,6 +48,7 @@ public sealed class MainWindowViewModel : ObservableObject
         _source = source;
         _zone = zone;
         _tintOf = tintOf;
+        _makeRow = RowOf;
         _accountList = source.Accounts();
         Navigation = new NavigationState(_accountList.Select(account => account.Id));
         Navigation.Changed += (_, _) => OnNavigationChanged();
@@ -113,11 +116,17 @@ public sealed class MainWindowViewModel : ObservableObject
         private set => Set(ref _searchPlaceholder, value);
     }
 
-    public IReadOnlyList<ThreadListEntry> Entries
-    {
-        get => _entries;
-        private set => Set(ref _entries, value);
-    }
+    /// <summary>
+    /// The flat list: day titles and conversations. A full rebuild swaps the instance; a refresh edits it in place
+    /// (see <see cref="Refresh"/>), so the view keeps its scroll position and the rows that did not change.
+    /// </summary>
+    public IReadOnlyList<ThreadListEntry> Entries => _entries;
+
+    /// <summary>The list entry of the open conversation, or null.</summary>
+    public ThreadListEntry? SelectedEntry => _selectedEntry;
+
+    /// <summary>Raised just before a refresh edits the list in place (the view picks how the scroll position reacts).</summary>
+    public event EventHandler? EntriesUpdating;
 
     public ListFilter Filter => _filter;
 
@@ -207,7 +216,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public void SelectThread(ThreadKey key)
     {
-        if (_rows.Any(row => row.Key == key))
+        if (PositionOf(key) >= 0)
         {
             Navigation.SelectThread(key);
         }
@@ -216,16 +225,62 @@ public sealed class MainWindowViewModel : ObservableObject
     /// <summary>J and K, and the reader's chevrons: moves the open conversation by <paramref name="offset"/> rows.</summary>
     public void MoveFocus(int offset)
     {
-        if (_displayed.Count == 0)
+        if (_entries.Count == 0 || offset == 0)
         {
             return;
         }
 
-        // The displayed order: the list groups by day, so a pinned old thread is not at the top.
-        var current = Navigation.SelectedThread is { } key ? _displayed.IndexOf(key) : -1;
-        var start = current >= 0 ? current : (offset > 0 ? -1 : _displayed.Count);
-        var next = Math.Clamp(start + offset, 0, _displayed.Count - 1);
-        Navigation.SelectThread(_displayed[next]);
+        // The displayed order: the list groups by day, so a pinned old thread is not at the top. Titles are skipped.
+        var step = Math.Sign(offset);
+        var position = Navigation.SelectedThread is { } key ? PositionOf(key) : -1;
+        if (position < 0)
+        {
+            position = step > 0 ? -1 : _entries.Count;
+        }
+
+        for (var moved = 0; moved < Math.Abs(offset); moved++)
+        {
+            var next = position + step;
+            while (next >= 0 && next < _entries.Count && _entries[next].IsHeader)
+            {
+                next += step;
+            }
+
+            if (next < 0 || next >= _entries.Count)
+            {
+                if (position < 0 || position >= _entries.Count)
+                {
+                    position = Math.Clamp(position, 0, _entries.Count - 1);
+                    while (_entries[position].IsHeader)
+                    {
+                        position -= step;
+                    }
+                }
+
+                break;
+            }
+
+            position = next;
+        }
+
+        if (_entries[position].Key is { } target)
+        {
+            Navigation.SelectThread(target);
+        }
+    }
+
+    /// <summary>
+    /// The source has new data (a conversation arrived): shows it. The list is edited in place by stable id: rows that did not
+    /// change keep their entry and view model, the open conversation stays open and the view keeps its scroll position.
+    /// </summary>
+    public void Refresh()
+    {
+        LoadRows();
+        DropMissingSelection();
+        BuildRail();
+        BuildSidebar();
+        BuildList(incremental: true);
+        BuildReader();
     }
 
     public void SetFilter(ListFilter filter)
@@ -237,7 +292,11 @@ public sealed class MainWindowViewModel : ObservableObject
 
         _filter = filter;
         Raise(nameof(Filter));
-        Rebuild();
+        _shownFilter = filter;
+        LoadRows();
+        DropMissingSelection();
+        BuildList(incremental: false);
+        BuildReader();
     }
 
     public void ToggleAccountGroup(AccountId account)
@@ -254,7 +313,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
     /// <summary>
     /// A new conversation in the same list only moves the selection (the list keeps its scroll position and keyboard
-    /// focus); a new scope, mailbox or filter rebuilds everything.
+    /// focus); a new scope or mailbox rebuilds everything.
     /// </summary>
     private void OnNavigationChanged()
     {
@@ -265,7 +324,7 @@ public sealed class MainWindowViewModel : ObservableObject
 
         if (Navigation.Scope == _shownScope && Navigation.Mailbox == _shownMailbox && _filter == _shownFilter)
         {
-            ApplySelection();
+            BuildReader();
         }
         else
         {
@@ -273,26 +332,29 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    private void ApplySelection()
+    private void Rebuild()
     {
-        var selected = Navigation.SelectedThread;
-        foreach (var thread in _entries.Select(entry => entry.Thread).OfType<ThreadRowViewModel>())
-        {
-            thread.IsSelected = thread.Key == selected;
-        }
-
+        (_shownScope, _shownMailbox, _shownFilter) = (Navigation.Scope, Navigation.Mailbox, _filter);
+        LoadRows();
+        DropMissingSelection();
+        BuildRail();
+        BuildSidebar();
+        BuildList(incremental: false);
         BuildReader();
     }
 
-    private void Rebuild()
+    private void LoadRows()
     {
-        var scope = Navigation.Scope;
-        (_shownScope, _shownMailbox, _shownFilter) = (scope, Navigation.Mailbox, _filter);
         _accountList = _source.Accounts();
-        _rows = [.. _source.Threads(new ThreadQuery(scope, Navigation.Mailbox, _filter, _sort))];
+        _rows = [.. _source.Threads(new ThreadQuery(Navigation.Scope, Navigation.Mailbox, _filter, _sort))];
+    }
 
-        // A remembered conversation that is no longer in the list is dropped (the route is saved by the state). The
-        // Changed event that raises is ignored: the build below covers it.
+    /// <summary>
+    /// A remembered conversation that is no longer in the list is dropped (the route is saved by the state). The Changed event
+    /// that raises is ignored: the build that follows covers it.
+    /// </summary>
+    private void DropMissingSelection()
+    {
         if (Navigation.SelectedThread is { } open && _rows.All(row => row.Key != open))
         {
             _rebuilding = true;
@@ -305,11 +367,61 @@ public sealed class MainWindowViewModel : ObservableObject
                 _rebuilding = false;
             }
         }
+    }
 
-        BuildRail();
-        BuildSidebar();
-        BuildList();
-        BuildReader();
+    private int PositionOf(ThreadKey key)
+    {
+        var count = _entries.Count;
+        if (count == 0)
+        {
+            return -1;
+        }
+
+        // Selection moves one row at a time, so the last position found is almost always next to the next one.
+        var hint = Math.Clamp(_selectedPosition, 0, count - 1);
+        for (var distance = 0; distance < count; distance++)
+        {
+            var after = hint + distance;
+            if (after < count && _entries[after].Key == key)
+            {
+                return _selectedPosition = after;
+            }
+
+            var before = hint - distance;
+            if (distance > 0 && before >= 0 && _entries[before].Key == key)
+            {
+                return _selectedPosition = before;
+            }
+
+            if (after >= count && before < 0)
+            {
+                break;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Marks the entry of the open conversation (and unmarks the previous one) without touching any other row.</summary>
+    private void SyncSelectedEntry()
+    {
+        var position = Navigation.SelectedThread is { } key ? PositionOf(key) : -1;
+        var next = position >= 0 ? _entries[position] : null;
+        if (ReferenceEquals(next, _selectedEntry))
+        {
+            return;
+        }
+
+        if (_selectedEntry is { HasViewModel: true } old)
+        {
+            old.Thread!.IsSelected = false;
+        }
+
+        _selectedEntry = next;
+        if (next is not null)
+        {
+            next.Thread!.IsSelected = true;
+        }
     }
 
     private void BuildRail()
@@ -462,10 +574,9 @@ public sealed class MainWindowViewModel : ObservableObject
     private string LabelName(AccountId account, string labelId) =>
         _source.Labels(account).FirstOrDefault(label => label.Id == labelId)?.Name ?? "Label";
 
-    private void BuildList()
+    private void BuildList(bool incremental)
     {
         var scope = Navigation.Scope;
-        var selected = Navigation.SelectedThread;
         ListTitle = Navigation.Mailbox switch
         {
             MailboxSelection.SystemBox { Mailbox: SystemMailbox.Inbox } when scope.IsAll => "Unified Inbox",
@@ -480,23 +591,131 @@ public sealed class MainWindowViewModel : ObservableObject
             : "Search all mail";
         FooterText = _rows.Count == 0 ? string.Empty : $"Showing {_rows.Count} threads";
 
-        var entries = new List<ThreadListEntry>();
-        foreach (var section in ThreadGrouper.Sections(_rows, _source.Now, _zone, _sort == ListSort.Newest))
+        var fresh = BuildEntries(incremental);
+        if (incremental && _entries.Count > 0)
         {
-            entries.Add(ThreadListEntry.Header(section.Title));
-            entries.AddRange(section.Rows.Select(row => ThreadListEntry.ForThread(RowOf(row, selected))));
+            EntriesUpdating?.Invoke(this, EventArgs.Empty);
+            ApplyDifference(fresh);
+        }
+        else
+        {
+            _entries = new EntryList(fresh);
+            _selectedEntry = null;
+            _selectedPosition = -1;
         }
 
-        Entries = entries;
-        _displayed = [.. entries.Select(entry => entry.Thread).OfType<ThreadRowViewModel>().Select(thread => thread.Key)];
+        Raise(nameof(Entries));
         Raise(nameof(Filter));
         Raise(nameof(SortText));
     }
 
-    private ThreadRowViewModel RowOf(ThreadRow row, ThreadKey? selected)
+    private List<ThreadListEntry> BuildEntries(bool reuse)
+    {
+        Dictionary<ThreadKey, ThreadListEntry>? known = null;
+        Dictionary<string, ThreadListEntry>? knownTitles = null;
+        if (reuse)
+        {
+            known = new Dictionary<ThreadKey, ThreadListEntry>(_entries.Count);
+            knownTitles = [];
+            foreach (var entry in _entries)
+            {
+                if (entry.Key is { } key)
+                {
+                    known[key] = entry;
+                }
+                else
+                {
+                    knownTitles[entry.Title] = entry;
+                }
+            }
+        }
+
+        var entries = new List<ThreadListEntry>(_rows.Count + 4);
+        foreach (var section in ThreadGrouper.Sections(_rows, _source.Now, _zone, _sort == ListSort.Newest))
+        {
+            entries.Add(knownTitles is not null && knownTitles.TryGetValue(section.Title, out var header) ? header : ThreadListEntry.Header(section.Title));
+            foreach (var row in section.Rows)
+            {
+                entries.Add(known is not null && known.TryGetValue(row.Key, out var old) && (ReferenceEquals(old.Row, row) || old.Row == row)
+                    ? old
+                    : ThreadListEntry.ForRow(row, _makeRow));
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// Edits the list into <paramref name="fresh"/> with the fewest insertions and removals (entries are compared by instance:
+    /// unchanged rows were reused). A change that touches too many rows is a reset instead.
+    /// </summary>
+    private void ApplyDifference(List<ThreadListEntry> fresh)
+    {
+        const int MaxEdits = 400;
+        var current = _entries.ToArray();
+        var oldSet = new HashSet<ThreadListEntry>(current, ReferenceEqualityComparer.Instance);
+        var newSet = new HashSet<ThreadListEntry>(fresh, ReferenceEqualityComparer.Instance);
+        var placed = new HashSet<ThreadListEntry>(ReferenceEqualityComparer.Instance);
+        var edits = new List<(bool Insert, int Index, ThreadListEntry Entry)>();
+        int i = 0, j = 0;
+        while (j < fresh.Count && edits.Count <= MaxEdits)
+        {
+            var wanted = fresh[j];
+            if (i < current.Length)
+            {
+                var existing = current[i];
+                if (ReferenceEquals(existing, wanted))
+                {
+                    i++;
+                    j++;
+                    continue;
+                }
+
+                if (!newSet.Contains(existing) || placed.Contains(existing))
+                {
+                    edits.Add((false, j, existing));
+                    i++;
+                    continue;
+                }
+            }
+
+            if (oldSet.Contains(wanted))
+            {
+                placed.Add(wanted);
+            }
+
+            edits.Add((true, j, wanted));
+            j++;
+        }
+
+        for (var tail = current.Length - i; j >= fresh.Count && tail > 0 && edits.Count <= MaxEdits; tail--)
+        {
+            edits.Add((false, fresh.Count, current[i++]));
+        }
+
+        if (edits.Count > MaxEdits)
+        {
+            _entries.ReplaceAll(fresh);
+            return;
+        }
+
+        foreach (var (insert, index, entry) in edits)
+        {
+            if (insert)
+            {
+                _entries.Insert(index, entry);
+            }
+            else
+            {
+                _entries.RemoveAt(index);
+            }
+        }
+    }
+
+    private ThreadRowViewModel RowOf(ThreadRow row)
     {
         var (text, icon) = TimeOf(row);
-        return new ThreadRowViewModel(row, TintKeys.For(_tintOf(row.Key.Account)), text, icon, row.Key == selected);
+        return new ThreadRowViewModel(row, TintKeys.For(_tintOf(row.Key.Account)), text, icon, row.Key == Navigation.SelectedThread);
     }
 
     /// <summary>Snoozed rows show when they return (the default 08:00 is left out), scheduled rows when they go out.</summary>
@@ -515,12 +734,26 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void BuildReader()
     {
-        var selected = Navigation.SelectedThread;
-        SelectedThread = selected is { } key
-            ? _entries.Select(entry => entry.Thread).FirstOrDefault(thread => thread is not null && thread.Key == key)
-            : null;
+        SyncSelectedEntry();
+        SelectedThread = _selectedEntry?.Thread;
         Raise(nameof(HasNoSelection));
-        var index = selected is { } open ? _displayed.IndexOf(open) : -1;
-        PositionText = _displayed.Count == 0 ? string.Empty : index >= 0 ? $"{index + 1} of {_displayed.Count}" : $"{_displayed.Count} threads";
+        var total = _rows.Count;
+        var position = _selectedEntry is not null ? _selectedPosition : -1;
+        var index = -1;
+        if (position >= 0)
+        {
+            var titles = 0;
+            for (var at = 0; at < position; at++)
+            {
+                if (_entries[at].IsHeader)
+                {
+                    titles++;
+                }
+            }
+
+            index = position - titles;
+        }
+
+        PositionText = total == 0 ? string.Empty : index >= 0 ? $"{index + 1} of {total}" : $"{total} threads";
     }
 }

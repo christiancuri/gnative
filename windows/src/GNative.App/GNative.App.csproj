@@ -23,6 +23,11 @@
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
 
+  <!-- WIN-03 list measurement harness (Bench/): only with -p:GnBench=true, never in the product build. -->
+  <PropertyGroup Condition="'$(GnBench)' == 'true'">
+    <DefineConstants>$(DefineConstants);GN_BENCH</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
   </ItemGroup>

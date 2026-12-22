@@ -27,12 +27,22 @@ public sealed partial class MainWindow : Window
 
     private readonly LaunchOptions _options;
     private bool _syncingSelection;
+#if GN_BENCH
+    private readonly Bench.ListBench? _bench;
+#endif
 
     internal MainWindow(LaunchOptions options)
     {
         _options = options;
-        ViewModel = new MainWindowViewModel(new FixtureMailSource(), TimeZoneInfo.Utc, FixtureMailSource.TintOf);
+        Fixture = new FixtureMailSource(options.ThreadCount);
+        ViewModel = new MainWindowViewModel(Fixture, TimeZoneInfo.Utc, FixtureMailSource.TintOf);
         InitializeComponent();
+#if GN_BENCH
+        if (Bench.ListBench.PathFromArguments() is { } benchPath)
+        {
+            _bench = new Bench.ListBench(this, Win32Interop.GetWindowFromWindowId(AppWindow.Id), ThreadList, Root, FilterBar, ViewModel, Fixture, benchPath);
+        }
+#endif
 
         if (options.Theme is { } theme)
         {
@@ -43,6 +53,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragRegion);
         ConfigureWindow();
+        ClipThreadListToItsCell();
         BuildFilterBar();
         AddAccountShortcuts();
         AddMoveShortcuts();
@@ -54,12 +65,18 @@ public sealed partial class MainWindow : Window
             RenderFilterBar();
             UpdateCaptionInset();
             SyncSelection();
+#if GN_BENCH
+            _ = _bench?.RunAsync();
+#endif
         };
         ViewModel.PropertyChanged += OnViewModelChanged;
+        ViewModel.EntriesUpdating += OnEntriesUpdating;
         Closed += (_, _) => ViewModel.PropertyChanged -= OnViewModelChanged;
     }
 
     public MainWindowViewModel ViewModel { get; }
+
+    internal FixtureMailSource Fixture { get; }
 
     internal void BringToFront()
     {
@@ -71,6 +88,17 @@ public sealed partial class MainWindow : Window
         AppWindow.Show();
         Activate();
         _ = Native.SetForegroundWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id));
+    }
+
+    /// <summary>
+    /// Once the scrolled content is taller than about 2^21 px (about 35,000 rows of 60 px) WinUI stops honouring the XAML clip of the
+    /// list: rows drew over the footer (seen from 40,000 rows, none at 30,000). A composition inset clip on the list's own visual
+    /// follows its size and is honoured at any length.
+    /// </summary>
+    private void ClipThreadListToItsCell()
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(ThreadList);
+        visual.Clip = visual.Compositor.CreateInsetClip(0, 0, 0, 0);
     }
 
     private void ConfigureWindow()
@@ -306,10 +334,22 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// A refresh edits the list in place. At the top of the list a new conversation pushes the rows down and shows itself; anywhere
+    /// else the rows on screen stay where they are (the view keeps them in view whatever is inserted above).
+    /// </summary>
+    private void OnEntriesUpdating(object? sender, EventArgs e)
+    {
+        if (ThreadList.ItemsPanelRoot is ItemsStackPanel panel)
+        {
+            panel.ItemsUpdatingScrollMode = panel.FirstVisibleIndex <= 0 ? ItemsUpdatingScrollMode.KeepScrollOffset : ItemsUpdatingScrollMode.KeepItemsInView;
+        }
+    }
+
     /// <summary>Puts the list's selection on the conversation the view model has open (the list was rebuilt, or J and K moved it).</summary>
     private void SyncSelection()
     {
-        var wanted = ViewModel.Entries.FirstOrDefault(entry => entry.Thread is { } thread && thread == ViewModel.SelectedThread);
+        var wanted = ViewModel.SelectedEntry;
         if (ReferenceEquals(ThreadList.SelectedItem, wanted))
         {
             return;

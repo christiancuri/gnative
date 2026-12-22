@@ -259,6 +259,12 @@
           AutomationProperties.Name="Conversations"
           SelectionChanged="ThreadList_SelectionChanged"
           ContainerContentChanging="ThreadList_ContainerContentChanging">
+        <!-- Realize about one page above and below the viewport (the default is four): a reset or a long scroll binds fewer rows. -->
+        <ListView.ItemsPanel>
+          <ItemsPanelTemplate>
+            <ItemsStackPanel CacheLength="1" />
+          </ItemsPanelTemplate>
+        </ListView.ItemsPanel>
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="vm:ThreadListEntry">
             <Grid Height="{x:Bind Height}">

@@ -39,9 +39,27 @@ public class LaunchAndDiagnosticsTests
     }
 
     [Fact]
+    public void ParsesTheGeneratedThreadCount()
+    {
+        Assert.Null(LaunchOptions.Parse([]).ThreadCount);
+        Assert.Equal(50_000, LaunchOptions.Parse(["--threads", "50000"]).ThreadCount);
+        Assert.Equal(1, LaunchOptions.Parse(["--THREADS", "1"]).ThreadCount);
+        Assert.Equal(LaunchOptions.MaxThreads, LaunchOptions.Parse(["--threads", "1000000"]).ThreadCount);
+        foreach (var bad in new[] { "0", "-3", "many", "1000001", "5.5", "" })
+        {
+            var options = LaunchOptions.Parse(["--threads", bad]);
+            Assert.Null(options.ThreadCount);
+            Assert.Equal(["--threads", bad], options.Unrecognized);
+        }
+
+        Assert.Equal(["--threads"], LaunchOptions.Parse(["--threads"]).Unrecognized);
+    }
+
+    [Fact]
     public void ParsesOptionsInAnyOrder()
     {
-        var options = LaunchOptions.Parse(["--fixtures", "--size", "1280x800", "--theme", "light"]);
+        var options = LaunchOptions.Parse(["--fixtures", "--size", "1280x800", "--threads", "5000", "--theme", "light"]);
+        Assert.Equal(5000, options.ThreadCount);
         Assert.Equal(GnTheme.Light, options.Theme);
         Assert.Equal((1280, 800), options.WindowSize);
         Assert.Empty(options.Unrecognized);

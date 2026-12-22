@@ -211,26 +211,64 @@ public sealed class ThreadRowViewModel : ObservableObject
     }
 }
 
-/// <summary>A section title or a conversation row of the flat list.</summary>
+/// <summary>
+/// A section title or a conversation row of the flat list. A row's view model is created the first time something asks for it
+/// (the list realizes a few dozen rows, not all of them), so a 50,000-row list costs 50,000 small entries and no more.
+/// </summary>
 public sealed class ThreadListEntry
 {
-    private ThreadListEntry(string? title, ThreadRowViewModel? thread)
+    private readonly string _title;
+    private readonly ThreadRow? _row;
+    private Func<ThreadRow, ThreadRowViewModel>? _factory;
+    private ThreadRowViewModel? _thread;
+
+    private ThreadListEntry(string title, ThreadRow? row, Func<ThreadRow, ThreadRowViewModel>? factory, ThreadRowViewModel? thread)
     {
-        Title = title ?? string.Empty;
-        Thread = thread;
+        _title = title;
+        _row = row;
+        _factory = factory;
+        _thread = thread;
     }
 
-    public static ThreadListEntry Header(string title) => new(title, null);
+    public static ThreadListEntry Header(string title) => new(title, null, null, null);
 
-    public static ThreadListEntry ForThread(ThreadRowViewModel thread) => new(null, thread);
+    public static ThreadListEntry ForThread(ThreadRowViewModel thread)
+    {
+        ArgumentNullException.ThrowIfNull(thread);
+        return new(string.Empty, thread.Row, null, thread);
+    }
 
-    public string Title { get; }
+    /// <summary>A row whose view model is made by <paramref name="factory"/> on first use.</summary>
+    public static ThreadListEntry ForRow(ThreadRow row, Func<ThreadRow, ThreadRowViewModel> factory) => new(string.Empty, row, factory, null);
 
-    public ThreadRowViewModel? Thread { get; }
+    public string Title => _title;
 
-    public bool IsHeader => Thread is null;
+    /// <summary>The conversation's data, without creating its view model.</summary>
+    public ThreadRow? Row => _row;
 
-    public bool IsThread => Thread is not null;
+    /// <summary>Stable id of the conversation, or null for a title.</summary>
+    public ThreadKey? Key => _row?.Key;
+
+    public ThreadRowViewModel? Thread
+    {
+        get
+        {
+            if (_thread is null && _row is not null && _factory is not null)
+            {
+                _thread = _factory(_row);
+                _factory = null;
+            }
+
+            return _thread;
+        }
+    }
+
+    /// <summary>True once something asked for the view model (a realized row, a selection).</summary>
+    public bool HasViewModel => _thread is not null;
+
+    public bool IsHeader => _row is null;
+
+    public bool IsThread => _row is not null;
 
     public double Height => IsHeader ? GnSize.GroupTitleHeight : GnSize.ThreadRowHeight;
 
