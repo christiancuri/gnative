@@ -1,6 +1,8 @@
 # gnative — project rules
 
-A native Gmail client for macOS 26+ on Apple Silicon, written in **Swift** (Swift 6, SwiftUI + AppKit). Name `gnative`, bundle id `dev.christiancuri.gnative`.
+A native Gmail client. Name `gnative`, bundle id `dev.christiancuri.gnative`.
+- **macOS** (released): macOS 26+ on Apple Silicon, in **Swift** (Swift 6, SwiftUI + AppKit), at the repository root.
+- **Windows** (in development): Windows 11 x64, in **C# / .NET 10 with WinUI 3**, in `windows/`. Plan: `docs/plans/windows.md`. The sections below are about macOS unless they say otherwise.
 - The app was rewritten from Rust to Swift in December 2026. The Rust app is kept locally in `legacy/` (not in git) as a behavior reference only: read it, never edit or build it.
 - **UI direction:** the design handoff in `~/workspace/design/gnative/` (account rail, account ring, conversation line, per-account Settings).
 - Everything in the repository is in English: code, comments, logs, UI text and docs.
@@ -8,7 +10,7 @@ A native Gmail client for macOS 26+ on Apple Silicon, written in **Swift** (Swif
 ## Roles (non-negotiable)
 - **Orchestrator:** the main session runs **Claude Opus 5.5** (`claude-opus-5-5`). Start it with `claude --model claude-opus-5-5 --add-dir ../gnative-server`.
 - **What the orchestrator does:** plans; writes specs and docs; hands out work; reviews diffs; runs verification. **The orchestrator never writes or edits code.**
-- **Who writes code:** **Claude Sonnet 5.5** executors (`claude-sonnet-5-5`), the `executor-*` agents in `.claude/agents/`. That covers Swift, JS/CSS, the server's TypeScript, scripts, `project.yml`, `Package.swift`, the `Makefile`, tests, CI and hooks.
+- **Who writes code:** **Claude Sonnet 5.5** executors (`claude-sonnet-5-5`), the `executor-*` agents in `.claude/agents/`. That covers Swift, C#/XAML, JS/CSS, the server's TypeScript, scripts, `project.yml`, `Package.swift`, the `Makefile`, tests, CI and hooks.
 - **Orchestrator-owned:** docs and declarative config (`docs/**`, `*.md`, `.claude/agents/*.md`, `.claude/settings.json`).
 - **Cost:** at most 2–3 executors at a time. Larger batches only with the user's go-ahead.
 
@@ -43,6 +45,16 @@ A native Gmail client for macOS 26+ on Apple Silicon, written in **Swift** (Swif
 - **Tests and style:** Swift Testing; `swiftlint lint --strict` with no violations.
 - **Dependencies:** only what's needed, pinned to exact versions in `project.yml` (GRDB, Sparkle).
 
+## Windows (`windows/`)
+- **Layout:** `GNative.Core` (`net10.0`, no Windows APIs, also tested on the Mac), `GNative.Desktop` (view models and services, no XAML), `GNative.App` (WinUI 3), `tests/` (xUnit).
+- **Behavior reference:** the Swift app. Port its tests with the code. Cases both engines must agree on go in `shared/vectors/*.json` and are read by both test suites.
+- **Same rules as the Mac:** one sync worker per account that never touches the UI, selection by stable id, no loose colors, no real data.
+- **Code:** nullable on, warnings as errors, exact package versions in `windows/Directory.Packages.props`.
+- **Data:** `%LOCALAPPDATA%\gnative Data\` (never `%LOCALAPPDATA%\gnative`, which is the install folder). Tokens and AI keys in DPAPI files, never in plain text.
+- **Two devices, one account:** quitting or removing an account on one device must not stop push or sign out the other.
+- **Releases:** tags `win-v<x.y.z>`, always with `--latest=false`: the Mac's Sparkle feed is read from the "latest" release.
+- **Building and testing:** Core and Desktop on the Mac with `~/.dotnet/dotnet`; the app and every screen on the remote machine through the `windows-native-testing` user skill. Only allowlisted test accounts may sign in there, and they are removed afterwards.
+
 ## Stable contracts (don't change)
 - **Keychain:** services `dev.christiancuri.gnative` (tokens) and `dev.christiancuri.gnative.ai` (AI keys).
 - **Data:** `~/Library/Application Support/gnative/mail.sqlite`.
@@ -52,6 +64,7 @@ A native Gmail client for macOS 26+ on Apple Silicon, written in **Swift** (Swif
 
 ## Minimum verification
 - App: `make lint && make test`, then `make build` with no warnings.
+- Windows: `~/.dotnet/dotnet test windows/GNative.Portable.slnf`, then build the app on the remote machine with no warnings.
 - Server: `pnpm lint && pnpm type-check && pnpm test` in `../gnative-server`.
 - UI: screenshots with fictitious data in light and dark themes, compared with the design handoff when the spec asks.
 
