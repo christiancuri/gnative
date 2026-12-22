@@ -90,9 +90,9 @@ struct SettingsMenu: View {
         .overlay(alignment: .trailing) { Rectangle().fill(GNToken.border.color).frame(width: 1) }
         .sheet(isPresented: $confirmRemoval) {
             if let account = model.selectedAccount {
-                RemoveAccountAlert(account: account, tint: model.tint(for: account.id)) {
+                RemoveAccountAlert(account: account, tint: model.tint(for: account.id)) { revokeAccess in
                     confirmRemoval = false
-                    Task { try? await model.removeSelectedAccount() }
+                    Task { try? await model.removeSelectedAccount(revokeAccess: revokeAccess) }
                 } cancel: { confirmRemoval = false }
             }
         }
@@ -277,8 +277,10 @@ struct SearchField: View {
 struct RemoveAccountAlert: View {
     let account: RailAccount
     let tint: AccountTint
-    let confirm: () -> Void
+    /// Called with the state of the "revoke" checkbox.
+    let confirm: (Bool) -> Void
     let cancel: () -> Void
+    @State private var revokeAccess = false
 
     var body: some View {
         VStack(spacing: 14) {
@@ -289,9 +291,20 @@ struct RemoveAccountAlert: View {
                 .foregroundStyle(GNToken.text2.color)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Toggle("Also revoke gnative's access to this Google account", isOn: $revokeAccess)
+                    .toggleStyle(.checkbox)
+                    .font(GNFont.control)
+                    .foregroundStyle(GNToken.text.color)
+                Text("This may sign out gnative on your other devices.")
+                    .font(GNFont.hint)
+                    .foregroundStyle(GNToken.text3.color)
+                    .padding(.leading, 20)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Button("Cancel", action: cancel).buttonStyle(GNSecondaryButtonStyle()).keyboardShortcut(.cancelAction)
-                Button("Remove", action: confirm).buttonStyle(GNPrimaryButtonStyle()).keyboardShortcut(.defaultAction)
+                Button("Remove") { confirm(revokeAccess) }.buttonStyle(GNPrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)

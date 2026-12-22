@@ -86,7 +86,6 @@ do { store = try MailStore.open(at: scratch.appending(path: "mail.sqlite")) } ca
 var configuration = AppServicesConfiguration(
     store: store, tokenStore: InMemoryTokenStore(), oauthClient: oauth, signIn: signIn, colors: NoColors()
 )
-configuration.revokeOnRemove = false
 let services = AppServices(configuration: configuration)
 
 struct NoColors: AccountColorAssigning {

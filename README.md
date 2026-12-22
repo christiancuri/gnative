@@ -99,7 +99,7 @@ The Gmail set adds single keys when no text field has focus: `c` compose, `r` `a
 - **Sender logos.** Logos come from the sender's own domain (BIMI and the site icon), with no third-party service. Turn them off in Settings › Reading & Privacy.
 - **AI is opt-in.** Messages are only sent to Anthropic or OpenAI with your own key, or to your local CLI, and only when you use an AI feature.
 - **Updates.** The update check reads this repository's GitHub Releases.
-- Data lives on your Mac: the mail cache in `~/Library/Application Support/gnative/mail.sqlite`, tokens and AI keys in the Keychain (services `dev.christiancuri.gnative` and `dev.christiancuri.gnative.ai`), preferences under `gn.pref.*`. Removing an account deletes its cache and revokes its token.
+- Data lives on your Mac: the mail cache in `~/Library/Application Support/gnative/mail.sqlite`, tokens and AI keys in the Keychain (services `dev.christiancuri.gnative` and `dev.christiancuri.gnative.ai`), preferences under `gn.pref.*`. Removing an account deletes its cache and its token from this Mac; revoking gnative's access at Google is optional (a checkbox in the removal dialog) because it may sign out your other devices.
 
 ## Build from source
 

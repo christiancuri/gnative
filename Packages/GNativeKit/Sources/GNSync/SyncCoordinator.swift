@@ -117,18 +117,19 @@ public actor SyncCoordinator {
         return sync
     }
 
-    /// Stops an account: its loop and push connection end, Gmail is told to stop the watch, and (with `purge`) its rows leave the store.
-    public func remove(_ id: AccountID, purge: Bool = false) async {
+    /// Stops an account: its loop and push connection end, and (with `purge`) its rows leave the store. `stopWatch` also calls
+    /// `users.stop`, which ends push for the whole mailbox and so for the user's other devices: only when the user asked for it.
+    public func remove(_ id: AccountID, purge: Bool = false, stopWatch: Bool = false) async {
         guard let entry = entries.removeValue(forKey: id) else { return }
         statuses[id] = nil
         await entry.push?.stop()
-        await entry.sync.stop(stopWatch: true)
+        await entry.sync.stop(stopWatch: stopWatch)
         for task in entry.tasks { _ = await task.value }
         if purge { try? await store.removeAccount(id: id) }
         publishState()
     }
 
-    /// Stops everything (app quit).
+    /// Stops everything (app quit). Never calls `users.stop`: other devices on the same mailbox keep their push.
     public func shutdown() async {
         systemTask?.cancel()
         for id in accountIDs { await remove(id) }

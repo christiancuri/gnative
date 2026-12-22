@@ -25,6 +25,8 @@ final class FixtureAccountAdmin: AccountAdmin {
     private var filtersByAccount: [AccountID: [FilterItem]]
     private let labelNames = ["Incidents", "Invoices", "Receipts", "Travel"]
     private(set) var removed: [AccountID] = []
+    /// The `revokeAccess` choice of each removal, in order.
+    private(set) var revokedOnRemove: [Bool] = []
     private(set) var log: [String] = []
 
     init(filters: [AccountID: [FilterItem]] = [:]) { filtersByAccount = filters }
@@ -59,7 +61,10 @@ final class FixtureAccountAdmin: AccountAdmin {
     func resetFavorites() async { log.append("resetFavorites") }
     func retryFailedActions() async { log.append("retryFailedActions") }
     func testPush() async { log.append("testPush") }
-    func removeAccount(_ id: AccountID) async throws { removed.append(id) }
+    func removeAccount(_ id: AccountID, revokeAccess: Bool) async throws {
+        removed.append(id)
+        revokedOnRemove.append(revokeAccess)
+    }
     func reauthenticate(_ id: AccountID) async throws { log.append("reauthenticate") }
 }
 

@@ -46,7 +46,9 @@ final class LiveAccountAdmin: AccountAdmin {
 
     func testPush() async { await (try? services())?.postTestNotification() }
 
-    func removeAccount(_ id: AccountID) async throws { try await services().removeAccount(id) }
+    func removeAccount(_ id: AccountID, revokeAccess: Bool) async throws {
+        try await services().removeAccount(id, revokeAccess: revokeAccess)
+    }
 
     func reauthenticate(_ id: AccountID) async throws { try await services().reauthenticate(id) }
 }

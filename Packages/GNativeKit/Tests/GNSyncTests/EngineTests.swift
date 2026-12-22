@@ -282,7 +282,8 @@ private final class RefusingPushTransport: PushTransport {
         await coordinator.add(b.account, services: services(b))
         #expect(await log.wait { events in Set(events.filter { $0.kind == .progress(done: 1, total: 1) }.map(\.accountID)) == [a.id, b.id] })
         await coordinator.remove(a.id, purge: true)
-        #expect(a.gmail.with { $0.stops } == 1)
+        // Without `stopWatch` the mailbox's push is left alone: other devices keep it.
+        #expect(a.gmail.with { $0.stops } == 0)
         #expect(try await store.account(id: a.id) == nil)
         #expect(try await store.account(id: b.id) != nil)
         let count = await log.events.count
@@ -293,6 +294,25 @@ private final class RefusingPushTransport: PushTransport {
         #expect(await log.events.dropFirst(count).allSatisfy { $0.accountID == b.id })
         #expect(await coordinator.accountIDs == [b.id])
         await coordinator.shutdown()
+    }
+
+    @Test func removingWithStopWatchCallsUsersStopOnceAndShutdownNever() async throws {
+        let store = try MailStore.inMemory()
+        let a = try await Env(id: "acc-a", email: "alice@example.test", store: store)
+        let b = try await Env(id: "acc-b", email: "bob@example.test", store: store)
+        a.seed(1)
+        b.seed(1)
+        let coordinator = SyncCoordinator(store: store, transport: FakePushTransport(), deviceID: "dev", clock: quiet)
+        let log = EventLog(coordinator.events)
+        await coordinator.add(a.account, services: services(a, topic: "projects/example/topics/gmail"))
+        await coordinator.add(b.account, services: services(b, topic: "projects/example/topics/gmail"))
+        #expect(await log.wait { events in Set(events.filter { $0.kind == .progress(done: 1, total: 1) }.map(\.accountID)) == [a.id, b.id] })
+        await coordinator.remove(a.id, stopWatch: true)
+        #expect(a.gmail.with { $0.stops } == 1)
+        // Quitting the app never ends push for the mailbox, even with a watch registered.
+        await coordinator.shutdown()
+        #expect(a.gmail.with { $0.stops } == 1)
+        #expect(b.gmail.with { $0.stops } == 0)
     }
 
     @Test func pushReadyRecoversAndChangedTriggersAnIncrementalSync() async throws {

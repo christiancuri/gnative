@@ -62,8 +62,6 @@ public struct AppServicesConfiguration: Sendable {
     public var pushTransport: any PushTransport
     public var pushConfig: PushConfig
     public var deviceID: String
-    /// Revoke the refresh token at Google when an account is removed (off in tests: no network).
-    public var revokeOnRemove: Bool
     /// Follow network and wake notifications (reconnect push, sync now). On in the app, off in tests.
     public var monitorsSystem = false
     /// "Syncing…" in the footer is dropped when the account has shown no sign of life (a status or a count) for this long, whatever the
@@ -94,7 +92,6 @@ public struct AppServicesConfiguration: Sendable {
         pushTransport = URLSessionPushTransport()
         pushConfig = PushConfig()
         deviceID = DeviceIdentity.stableID()
-        revokeOnRemove = true
     }
 
     /// The `users.watch` topic the app bundle declares (`GNPushTopic` in Info.plist); `nil` when absent or empty, which keeps push off.

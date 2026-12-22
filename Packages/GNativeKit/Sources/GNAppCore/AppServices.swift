@@ -238,14 +238,15 @@ public actor AppServices {
         hub.publish([id])
     }
 
-    /// Stops the account (and tells Gmail to stop the watch), deletes its rows, its colour and its Keychain entry.
-    public func removeAccount(_ id: AccountID) async throws {
+    /// Stops the account, deletes its rows, its colour and its Keychain entry. With `revokeAccess` it first calls `users.stop` and then
+    /// revokes the refresh token at Google; both can end push or the sign-in on the user's other devices, so they are off by default.
+    public func removeAccount(_ id: AccountID, revokeAccess: Bool = false) async throws {
         guard let account = account(id) else { throw AppServicesError.unknownAccount }
-        await coordinator.remove(id, purge: true)
+        await coordinator.remove(id, purge: true, stopWatch: revokeAccess)
         let authenticator = authenticators[id] ?? AccountAuthenticator(
             account: account.email, client: configuration.oauthClient, store: configuration.tokenStore, session: configuration.authSession
         )
-        try await authenticator.signOut(revoke: configuration.revokeOnRemove)
+        try await authenticator.signOut(revoke: revokeAccess)
         await configuration.colors.removeColor(of: id)
         preferences.forgetNotificationSetting(for: id)
         accounts.removeAll { $0.id == id }

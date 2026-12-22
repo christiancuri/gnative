@@ -44,7 +44,7 @@ protocol AccountAdmin: AnyObject {
     func resetFavorites() async
     func retryFailedActions() async
     func testPush() async
-    func removeAccount(_ id: AccountID) async throws
+    func removeAccount(_ id: AccountID, revokeAccess: Bool) async throws
     func reauthenticate(_ id: AccountID) async throws
 }
 

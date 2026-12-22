@@ -140,9 +140,9 @@ final class SettingsModel {
 
     var visiblePanes: [AppPane] { AppPane.allCases.filter { $0.matches(search) } }
 
-    func removeSelectedAccount() async throws {
+    func removeSelectedAccount(revokeAccess: Bool = false) async throws {
         guard case let .account(id) = scope else { return }
-        try await services.accounts.removeAccount(id)
+        try await services.accounts.removeAccount(id, revokeAccess: revokeAccess)
         preferences.forgetAccount(id)
         colors.removeTint(for: id.rawValue)
         scope = .all

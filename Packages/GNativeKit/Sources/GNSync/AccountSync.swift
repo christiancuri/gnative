@@ -73,7 +73,7 @@ public actor AccountSync {
         runner = Task { [weak self] in await self?.run() }
     }
 
-    /// Stops the loop and finishes `events`. `stopWatch`: also tell Gmail to stop pushing (the account is being removed).
+    /// Stops the loop and finishes `events`. `stopWatch`: also tell Gmail to stop pushing for the whole mailbox (`users.stop`, which reaches the user's other devices too).
     public func stop(stopWatch: Bool = false) async {
         runner?.cancel()
         resumeWaiter(with: false)

@@ -46,6 +46,43 @@ import Testing
         await #expect(throws: AppServicesError.unknownAccount) { try await harness.services.removeAccount(accountA.id) }
     }
 
+    private static let topic = "projects/example/topics/gmail"
+
+    @Test func removingWithoutRevokeLeavesPushAndGoogleAccessAlone() async throws {
+        let harness = try Harness(configure: { $0.syncConfig.watchTopic = Self.topic })
+        let account = try await harness.add("alice@example.test", inbox: 1)
+        #expect(await eventually { harness.gmail("alice@example.test").with { !$0.watches.isEmpty } })
+        try await harness.services.removeAccount(account.id)
+        #expect(harness.gmail("alice@example.test").with { $0.stops } == 0)
+        #expect(harness.revokes.recorded.isEmpty)
+        // The local side is gone all the same.
+        #expect(try await harness.store.accounts().isEmpty)
+        #expect(try harness.tokens.load(account: "alice@example.test") == nil)
+        #expect(await harness.colors.colored.isEmpty)
+    }
+
+    @Test func removingWithRevokeStopsTheWatchAndThenRevokes() async throws {
+        let harness = try Harness(configure: { $0.syncConfig.watchTopic = Self.topic })
+        let account = try await harness.add("alice@example.test", inbox: 1)
+        #expect(await eventually { harness.gmail("alice@example.test").with { !$0.watches.isEmpty } })
+        try await harness.services.removeAccount(account.id, revokeAccess: true)
+        #expect(harness.gmail("alice@example.test").with { $0.stops } == 1)
+        // The revoke saw the stop already: stop first, revoke second.
+        #expect(harness.revokes.recorded == [RevokeRecorder.Call(token: "refresh-alice%40example.test", stopsSoFar: 1)])
+        #expect(try harness.tokens.load(account: "alice@example.test") == nil)
+    }
+
+    @Test func quittingTheAppNeverStopsTheWatch() async throws {
+        let harness = try Harness(configure: { $0.syncConfig.watchTopic = Self.topic })
+        _ = try await harness.add("alice@example.test", inbox: 1)
+        _ = try await harness.add("bob@example.test", inbox: 1)
+        #expect(await eventually { harness.gmail("alice@example.test").with { !$0.watches.isEmpty } })
+        await harness.services.shutdown()
+        #expect(harness.gmail("alice@example.test").with { $0.stops } == 0)
+        #expect(harness.gmail("bob@example.test").with { $0.stops } == 0)
+        #expect(harness.revokes.recorded.isEmpty)
+    }
+
     @Test func theRailOrderIsSavedAndRestoredOnStart() async throws {
         let harness = try Harness()
         let accountA = try await harness.add("alice@example.test")

@@ -91,6 +91,8 @@ final class Harness: Sendable {
     let suite: String
     let gmails: [String: FakeGmail]
     let services: AppServices
+    /// Stands in for Google's revoke endpoint: records each revoke call (no network), with the `users.stop` count seen at that moment.
+    let revokes: RevokeRecorder
     private let queue: SignInQueue
 
     init(
@@ -108,6 +110,8 @@ final class Harness: Sendable {
         self.gmails = gmails
         let queue = SignInQueue(emails)
         self.queue = queue
+        let revokes = RevokeRecorder(gmails: gmails)
+        self.revokes = revokes
         let oauth = OAuthClient(clientID: "test-client")
         var configuration = AppServicesConfiguration(
             store: store, tokenStore: tokens, oauthClient: oauth,
@@ -133,7 +137,7 @@ final class Harness: Sendable {
         configuration.notificationCenter = notifications
         configuration.badge = badge
         configuration.pasteboard = pasteboard
-        configuration.revokeOnRemove = false
+        configuration.authSession = revokes.server.session()
         // The background prefetch is its own subject (SW-74); the other suites count requests and waits, so it is off unless asked for.
         configuration.syncConfig.prefetch.isEnabled = { backgroundDownloads }
         configure(&configuration)

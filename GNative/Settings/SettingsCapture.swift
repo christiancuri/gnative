@@ -13,6 +13,7 @@ enum SettingsCapture {
         let name: String
         let apply: @MainActor (SettingsModel) -> Void
         var customColour = false
+        var removeAlert = false
     }
 
     private static var scenarios: [Scenario] {
@@ -25,6 +26,7 @@ enum SettingsCapture {
                 $0.scope = .account(FixtureDataSource.nodo)
                 $0.accountPage = .filters
             },
+            Scenario(name: "64-remove-account-alert", apply: { $0.scope = .account(FixtureDataSource.nodo) }, removeAlert: true),
             Scenario(name: "63-account-colour", apply: { $0.scope = .account(FixtureDataSource.nodo) }, customColour: true),
         ]
     }
@@ -112,7 +114,16 @@ enum SettingsCapture {
         let model = await makeModel()
         scenario.apply(model)
         let size = NSSize(width: 1160, height: 800)
-        let hosting = NSHostingView(rootView: SettingsView(model: model).frame(width: size.width, height: size.height))
+        let content = SettingsView(model: model).frame(width: size.width, height: size.height)
+        let hosting: NSHostingView<AnyView>
+        if scenario.removeAlert, let account = model.selectedAccount {
+            // The sheet itself needs a live window: draw the alert over a dimmed Settings, as the sheet does.
+            let alert = RemoveAccountAlert(account: account, tint: model.tint(for: account.id), confirm: { _ in }, cancel: {})
+                .clipShape(RoundedRectangle(cornerRadius: GNRadius.card, style: .continuous))
+            hosting = NSHostingView(rootView: AnyView(content.overlay { Color.black.opacity(0.35).overlay { alert } }))
+        } else {
+            hosting = NSHostingView(rootView: AnyView(content))
+        }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
