@@ -35,3 +35,8 @@ docs/*
 # Local scratch
 .sc/
 .pending-teardown
+
+# Windows solution build output
+windows/**/bin/
+windows/**/obj/
+windows/artifacts/

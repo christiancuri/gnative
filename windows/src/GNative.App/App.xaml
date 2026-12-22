@@ -1,0 +1,113 @@
+<Application
+    x:Class="GNative.App.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- Colours come from the GN.* theme resources that App.xaml.cs registers from the design tokens (GNative.Desktop.Design). -->
+      <x:String x:Key="GnFont">Segoe UI Variable</x:String>
+      <x:String x:Key="GnMono">Cascadia Mono, Consolas</x:String>
+      <x:String x:Key="GnIcons">Segoe Fluent Icons, Segoe MDL2 Assets</x:String>
+
+      <!-- Segoe UI Variable everywhere (the Windows 11 system font; the design's SF Pro counterpart). -->
+      <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource GnFont}" />
+      </Style>
+
+      <!-- A button with no chrome of its own: the content draws everything. -->
+      <Style x:Key="GnPlainButtonStyle" TargetType="Button">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <ContentPresenter
+                  Background="Transparent"
+                  Padding="{TemplateBinding Padding}"
+                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                  CornerRadius="{TemplateBinding CornerRadius}" />
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <!-- Sidebar and tab rows: bg-hover at half strength on hover (selection is drawn by the row content). -->
+      <Style x:Key="GnRowButtonStyle" TargetType="Button">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Grid Background="Transparent">
+                <VisualStateManager.VisualStateGroups>
+                  <VisualStateGroup x:Name="CommonStates">
+                    <VisualState x:Name="Normal" />
+                    <VisualState x:Name="PointerOver">
+                      <VisualState.Setters>
+                        <Setter Target="Hover.Opacity" Value="0.5" />
+                      </VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Pressed">
+                      <VisualState.Setters>
+                        <Setter Target="Hover.Opacity" Value="0.8" />
+                      </VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="Disabled" />
+                  </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <Border x:Name="Hover" Opacity="0" CornerRadius="7" Background="{ThemeResource GN.BgHover}" />
+                <ContentPresenter
+                    Padding="{TemplateBinding Padding}"
+                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <!-- A conversation row: no selection chrome (the row draws its own card), keyboard focus visual only. -->
+      <Style x:Key="GnThreadItemStyle" TargetType="ListViewItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ListViewItem">
+              <ContentPresenter
+                  Padding="{TemplateBinding Padding}"
+                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+
+      <!-- A day title between conversations: not selectable, skipped by the keyboard. -->
+      <Style x:Key="GnThreadHeaderStyle" TargetType="ListViewItem" BasedOn="{StaticResource GnThreadItemStyle}">
+        <Setter Property="IsEnabled" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+      </Style>
+
+      <Style x:Key="GnIconTextStyle" TargetType="FontIcon">
+        <Setter Property="FontFamily" Value="{StaticResource GnIcons}" />
+        <Setter Property="FontSize" Value="14" />
+      </Style>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

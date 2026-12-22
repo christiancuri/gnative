@@ -1,0 +1,339 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="GNative.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:GNative.App.Controls"
+    xmlns:theming="using:GNative.App.Theming"
+    xmlns:vm="using:GNative.Desktop.ViewModels"
+    Title="gnative">
+
+  <Grid x:Name="Root" Background="{ThemeResource GN.BgSurface}" KeyboardAcceleratorPlacementMode="Hidden" SizeChanged="Root_SizeChanged">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="76" />
+      <ColumnDefinition Width="1" />
+      <ColumnDefinition Width="216" />
+      <ColumnDefinition Width="1" />
+      <ColumnDefinition x:Name="ListColumn" Width="440" />
+      <ColumnDefinition Width="1" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Account rail -->
+    <Grid Grid.Column="0" Background="{ThemeResource GN.BgRail}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Button
+          x:Name="AllAccountsButton"
+          Grid.Row="1"
+          Margin="0,16,0,0"
+          Style="{StaticResource GnPlainButtonStyle}"
+          Visibility="{x:Bind theming:Fx.Show(ViewModel.ShowsAllAccounts), Mode=OneWay}"
+          AutomationProperties.Name="{x:Bind ViewModel.AllAccounts.AutomationName, Mode=OneWay}"
+          ToolTipService.ToolTip="All accounts (Ctrl+0)"
+          Click="AllAccounts_Click">
+        <controls:AccountSpoolControl
+            Kind="All"
+            TintKeys="{x:Bind ViewModel.AllAccounts.TintKeys, Mode=OneWay}"
+            IsActive="{x:Bind ViewModel.AllAccounts.IsActive, Mode=OneWay}"
+            UnreadText="{x:Bind ViewModel.AllAccounts.UnreadText, Mode=OneWay}" />
+      </Button>
+      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden" Margin="0,10,0,0">
+        <StackPanel Spacing="10" Padding="0,4,0,12">
+          <ItemsControl ItemsSource="{x:Bind ViewModel.Accounts, Mode=OneWay}" AutomationProperties.Name="Accounts">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Spacing="10" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AccountItemViewModel">
+                <Button
+                    Style="{StaticResource GnPlainButtonStyle}"
+                    AutomationProperties.Name="{x:Bind AutomationName}"
+                    ToolTipService.ToolTip="{x:Bind ToolTip}"
+                    Click="Account_Click">
+                  <controls:AccountSpoolControl
+                      Kind="Account"
+                      TintKey="{x:Bind TintKey}"
+                      Initial="{x:Bind Initial}"
+                      IsActive="{x:Bind IsActive, Mode=OneWay}"
+                      UnreadText="{x:Bind UnreadText}" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button
+              Style="{StaticResource GnPlainButtonStyle}"
+              IsEnabled="False"
+              AutomationProperties.Name="Add account (available in a later version)"
+              ToolTipService.ToolTip="Adding accounts arrives with sign-in">
+            <controls:AccountSpoolControl Kind="Add" />
+          </Button>
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="3" Spacing="4" Margin="0,0,0,14" HorizontalAlignment="Center">
+        <Button
+            Width="40" Height="40" Style="{StaticResource GnRowButtonStyle}" IsEnabled="False"
+            AutomationProperties.Name="Draft with AI (available in a later version)"
+            ToolTipService.ToolTip="Draft with AI arrives with the AI phase">
+          <FontIcon Glyph="&#xE945;" FontFamily="{StaticResource GnIcons}" FontSize="16" Foreground="{ThemeResource GN.Text2}" />
+        </Button>
+        <Button
+            Width="40" Height="40" Style="{StaticResource GnRowButtonStyle}" IsEnabled="False"
+            AutomationProperties.Name="Settings (available in a later version)"
+            ToolTipService.ToolTip="Settings arrive in a later version">
+          <FontIcon Glyph="&#xE713;" FontFamily="{StaticResource GnIcons}" FontSize="16" Foreground="{ThemeResource GN.Text2}" />
+        </Button>
+      </StackPanel>
+    </Grid>
+    <Rectangle Grid.Column="1" Fill="{ThemeResource GN.Border}" />
+
+    <!-- Sidebar -->
+    <Grid Grid.Column="2" Background="{ThemeResource GN.BgSide}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="52" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <StackPanel Padding="16,0" VerticalAlignment="Center" Spacing="1">
+        <TextBlock Text="{x:Bind ViewModel.SidebarTitle, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource GN.Text}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{x:Bind ViewModel.SidebarSubtitle, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource GN.Text2}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="8,0,8,12" Spacing="2">
+          <!-- Compose is out of scope here (the composer arrives in W4); the button is a visual of the design. -->
+          <Button
+              Height="36" Margin="0,0,0,10" HorizontalAlignment="Stretch" IsEnabled="False"
+              AutomationProperties.Name="Compose (available in a later version)"
+              ToolTipService.ToolTip="Compose arrives in a later version">
+            <Button.Template>
+              <ControlTemplate TargetType="Button">
+                <Border Background="{ThemeResource GN.Btn}" CornerRadius="9" Padding="12,0">
+                  <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE70F;" FontFamily="{StaticResource GnIcons}" FontSize="14" Foreground="{ThemeResource GN.OnBtn}" />
+                    <TextBlock Grid.Column="1" Text="Compose" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource GN.OnBtn}" VerticalAlignment="Center" />
+                    <Border Grid.Column="2" Width="18" Height="18" CornerRadius="5" Background="{ThemeResource GN.OnBtn}" Opacity="0.12" />
+                    <TextBlock Grid.Column="2" Text="C" FontFamily="{StaticResource GnMono}" FontSize="11" Foreground="{ThemeResource GN.OnBtn}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </ControlTemplate>
+            </Button.Template>
+          </Button>
+          <ItemsControl ItemsSource="{x:Bind ViewModel.SidebarItems, Mode=OneWay}" AutomationProperties.Name="Mailboxes and labels">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Spacing="2" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SidebarItemViewModel">
+                <Grid>
+                  <TextBlock
+                      Visibility="{x:Bind IsTitle}"
+                      Text="{x:Bind Title}"
+                      Margin="{x:Bind theming:Fx.TitleMargin(SpaceBefore)}"
+                      FontSize="13" FontWeight="Medium"
+                      Foreground="{ThemeResource GN.Text2}" />
+                  <Button
+                      Visibility="{x:Bind IsClickable}"
+                      Style="{StaticResource GnRowButtonStyle}"
+                      Height="32"
+                      VerticalContentAlignment="Stretch"
+                      AutomationProperties.Name="{x:Bind AutomationName}"
+                      Click="Sidebar_Click">
+                    <Grid>
+                      <Border Visibility="{x:Bind IsSelected}" CornerRadius="7" Background="{ThemeResource GN.BgHover}" />
+                      <Grid Padding="{x:Bind theming:Fx.Indent(IndentLeft)}" ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="20" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon
+                            Visibility="{x:Bind IsMailbox}"
+                            Glyph="{x:Bind theming:Fx.Glyph(Glyph)}"
+                            FontFamily="{StaticResource GnIcons}" FontSize="14"
+                            theming:GnTint.Foreground="{x:Bind theming:Fx.TextKey(IsSelected)}" />
+                        <Rectangle
+                            Visibility="{x:Bind IsLabel}"
+                            Width="10" Height="10" RadiusX="2.5" RadiusY="2.5"
+                            Fill="{x:Bind theming:Fx.LabelBrush(ColorHex)}" />
+                        <Ellipse
+                            Visibility="{x:Bind IsGroup}"
+                            Width="8" Height="8"
+                            theming:GnTint.Fill="{x:Bind AccountTintKey}" />
+                        <TextBlock
+                            Grid.Column="1" Text="{x:Bind Title}" FontSize="13" FontWeight="Medium"
+                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                            theming:GnTint.Foreground="{x:Bind theming:Fx.TextKey(IsSelected)}" />
+                        <ItemsControl Grid.Column="2" Visibility="{x:Bind HasTintedCounts}" ItemsSource="{x:Bind TintedCounts}" VerticalAlignment="Center">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <StackPanel Orientation="Horizontal" Spacing="6" />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TintedCount">
+                              <TextBlock Text="{x:Bind Text}" FontFamily="{StaticResource GnMono}" FontSize="11" FontWeight="SemiBold" theming:GnTint.Foreground="{x:Bind TintKey}" />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Ellipse Visibility="{x:Bind HasAccountDot}" Width="6" Height="6" theming:GnTint.Fill="{x:Bind AccountTintKey}" />
+                          <TextBlock Visibility="{x:Bind HasCount}" Text="{x:Bind CountText}" FontFamily="{StaticResource GnMono}" FontSize="11" Foreground="{ThemeResource GN.Text3}" />
+                        </StackPanel>
+                        <FontIcon
+                            Grid.Column="3" Visibility="{x:Bind IsGroup}"
+                            Glyph="{x:Bind theming:Fx.Chevron(IsExpanded)}"
+                            FontFamily="{StaticResource GnIcons}" FontSize="10"
+                            Foreground="{ThemeResource GN.Text2}" />
+                      </Grid>
+                    </Grid>
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="2">
+        <Rectangle Height="1" Fill="{ThemeResource GN.Border}" />
+        <StackPanel Orientation="Horizontal" Height="40" Padding="16,0" Spacing="8">
+          <Ellipse Width="7" Height="7" Fill="{ThemeResource GN.Ok}" VerticalAlignment="Center" />
+          <TextBlock Text="Synced just now" FontSize="12" Foreground="{ThemeResource GN.Text2}" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+    <Rectangle Grid.Column="3" Fill="{ThemeResource GN.Border}" />
+
+    <!-- Thread list -->
+    <Grid Grid.Column="4" Background="{ThemeResource GN.BgSurface}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="52" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="38" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="36" />
+      </Grid.RowDefinitions>
+      <StackPanel Orientation="Horizontal" Spacing="8" Padding="16,0" VerticalAlignment="Center">
+        <TextBlock Text="{x:Bind ViewModel.ListTitle, Mode=OneWay}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource GN.Text}" VerticalAlignment="Center" />
+        <TextBlock Text="{x:Bind ViewModel.ListSubtitle, Mode=OneWay}" FontSize="13" Foreground="{ThemeResource GN.Text2}" VerticalAlignment="Center" />
+      </StackPanel>
+      <!-- Search is out of scope here; the box is a visual of the design. -->
+      <Border
+          Grid.Row="1" Margin="16,0" Height="34" CornerRadius="8" Padding="12,0"
+          Background="{ThemeResource GN.BgInset}" BorderBrush="{ThemeResource GN.Border}" BorderThickness="1"
+          AutomationProperties.Name="Search (available in a later version)">
+        <Grid ColumnSpacing="8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <FontIcon Glyph="&#xE721;" FontFamily="{StaticResource GnIcons}" FontSize="13" Foreground="{ThemeResource GN.Text2}" />
+          <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.SearchPlaceholder, Mode=OneWay}" FontSize="14" Foreground="{ThemeResource GN.Text3}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" Text="Ctrl K" FontFamily="{StaticResource GnMono}" FontSize="11" Foreground="{ThemeResource GN.Text3}" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+      <Grid Grid.Row="2" Padding="16,0">
+        <StackPanel x:Name="FilterBar" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+        <TextBlock Text="{x:Bind ViewModel.SortText, Mode=OneWay}" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource GN.Text2}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+      </Grid>
+      <ListView
+          x:Name="ThreadList"
+          Grid.Row="3"
+          ItemsSource="{x:Bind ViewModel.Entries, Mode=OneWay}"
+          SelectionMode="Single"
+          IsItemClickEnabled="False"
+          AutomationProperties.Name="Conversations"
+          SelectionChanged="ThreadList_SelectionChanged"
+          ContainerContentChanging="ThreadList_ContainerContentChanging">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="vm:ThreadListEntry">
+            <Grid Height="{x:Bind Height}">
+              <TextBlock
+                  Visibility="{x:Bind IsHeader}" Text="{x:Bind Title}" Margin="20,0"
+                  FontSize="13" FontWeight="Medium" Foreground="{ThemeResource GN.Text3}" VerticalAlignment="Center" />
+              <controls:ThreadRowControl Visibility="{x:Bind IsThread}" Row="{x:Bind Thread}" />
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+      <Grid Grid.Row="4" Padding="20,0">
+        <TextBlock Text="{x:Bind ViewModel.FooterText, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource GN.Text3}" VerticalAlignment="Center" />
+        <TextBlock Text="J / K to move" FontFamily="{StaticResource GnMono}" FontSize="11" Foreground="{ThemeResource GN.Text3}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+      </Grid>
+    </Grid>
+    <Rectangle Grid.Column="5" Fill="{ThemeResource GN.Border}" />
+
+    <!-- Reader -->
+    <Grid Grid.Column="6" Background="{ThemeResource GN.BgSurface}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="52" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <Grid Padding="14,0,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition x:Name="CaptionInset" Width="0" />
+        </Grid.ColumnDefinitions>
+        <!-- The window drags by this area; the caption buttons sit over the last column. -->
+        <Border x:Name="DragRegion" Background="Transparent" />
+        <TextBlock
+            Grid.Column="1" Margin="0,0,8,0"
+            Text="{x:Bind ViewModel.PositionText, Mode=OneWay}"
+            FontFamily="{StaticResource GnMono}" FontSize="11" Foreground="{ThemeResource GN.Text3}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+          <Button Width="28" Height="28" Style="{StaticResource GnRowButtonStyle}" AutomationProperties.Name="Previous conversation" ToolTipService.ToolTip="Previous conversation (K)" Click="Previous_Click">
+            <FontIcon Glyph="&#xE70E;" FontFamily="{StaticResource GnIcons}" FontSize="12" Foreground="{ThemeResource GN.Text2}" />
+          </Button>
+          <Button Width="28" Height="28" Style="{StaticResource GnRowButtonStyle}" AutomationProperties.Name="Next conversation" ToolTipService.ToolTip="Next conversation (J)" Click="Next_Click">
+            <FontIcon Glyph="&#xE70D;" FontFamily="{StaticResource GnIcons}" FontSize="12" Foreground="{ThemeResource GN.Text2}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Placeholder: the message itself arrives with the reading phase. -->
+      <StackPanel Grid.Row="1" Padding="28,8,28,0" Spacing="14" Visibility="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
+        <TextBlock
+            Text="{x:Bind ViewModel.ReaderSubject, Mode=OneWay}"
+            FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource GN.Text}" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Border CornerRadius="8" Padding="10,5" BorderBrush="{ThemeResource GN.Border}" BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center" theming:GnTint.Fill="{x:Bind ViewModel.ReaderAccountTintKey, Mode=OneWay}" />
+              <TextBlock Text="{x:Bind ViewModel.ReaderAccountName, Mode=OneWay}" FontSize="13" Foreground="{ThemeResource GN.Text}" />
+            </StackPanel>
+          </Border>
+          <Border CornerRadius="8" Padding="10,5" BorderBrush="{ThemeResource GN.Border}" BorderThickness="1">
+            <TextBlock Text="{x:Bind ViewModel.ReaderMailboxChip, Mode=OneWay}" FontSize="13" Foreground="{ThemeResource GN.Text}" />
+          </Border>
+          <TextBlock Text="{x:Bind ViewModel.ReaderMeta, Mode=OneWay}" FontSize="13" Foreground="{ThemeResource GN.Text2}" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Text="{x:Bind ViewModel.ReaderSender, Mode=OneWay}" FontSize="14" FontWeight="Medium" Foreground="{ThemeResource GN.Text}" />
+        <Border CornerRadius="12" Padding="20,18" Background="{ThemeResource GN.BgRaised}" BorderBrush="{ThemeResource GN.Border}" BorderThickness="1">
+          <TextBlock
+              Text="The conversation view arrives with the reading phase. For now this column shows the header of the selected conversation."
+              FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource GN.Text2}" />
+        </Border>
+      </StackPanel>
+      <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Visibility="{x:Bind ViewModel.HasNoSelection, Mode=OneWay}">
+        <TextBlock Text="Select a conversation" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource GN.Text2}" HorizontalAlignment="Center" />
+        <TextBlock Text="Pick one from the list, or press J or K." FontSize="12" Foreground="{ThemeResource GN.Text3}" HorizontalAlignment="Center" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

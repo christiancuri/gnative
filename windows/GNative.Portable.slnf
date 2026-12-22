@@ -1,0 +1,11 @@
+{
+  "solution": {
+    "path": "GNative.slnx",
+    "projects": [
+      "src/GNative.Core/GNative.Core.csproj",
+      "src/GNative.Desktop/GNative.Desktop.csproj",
+      "tests/GNative.Core.Tests/GNative.Core.Tests.csproj",
+      "tests/GNative.Desktop.Tests/GNative.Desktop.Tests.csproj"
+    ]
+  }
+}
