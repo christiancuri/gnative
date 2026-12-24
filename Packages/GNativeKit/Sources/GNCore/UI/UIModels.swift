@@ -15,11 +15,15 @@ public struct ThreadKey: Hashable, Sendable, Codable {
 public enum AccountScope: Hashable, Sendable {
     case all
     case account(AccountID)
+    /// A saved view: a unified mailbox of its members. Membership is resolved from the saved views.
+    case view(AccountViewID)
 
-    public func includes(_ id: AccountID) -> Bool {
+    /// Whether `id` is in this scope. `views` is the saved views (only read for `.view`; an unknown view includes nothing).
+    public func includes(_ id: AccountID, views: [AccountView]) -> Bool {
         switch self {
         case .all: true
         case let .account(selected): selected == id
+        case let .view(viewID): views.first { $0.id == viewID }?.contains(id) ?? false
         }
     }
 }
@@ -120,6 +124,11 @@ public struct MailboxItem: Hashable, Sendable, Identifiable {
 
     public var id: SystemMailbox { mailbox }
     public var total: Int { counts.reduce(0) { $0 + $1.count } }
+
+    /// The item with only the counts of `accounts` (a view's mailbox list).
+    public func restricted(to accounts: Set<AccountID>) -> MailboxItem {
+        MailboxItem(mailbox: mailbox, counts: counts.filter { accounts.contains($0.accountID) })
+    }
 }
 
 public struct SidebarLabel: Hashable, Sendable, Identifiable {

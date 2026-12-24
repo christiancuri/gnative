@@ -13,11 +13,19 @@ final class MainWindowModel {
     private(set) var dataSource: any MainWindowDataSource
     let selection: MailSelectionModel
     let colors: AccountColorStore
+    /// The saved views (`gn.pref.views`): the services' store with real data, the fixture's own in memory otherwise.
+    private(set) var viewStore: AccountViewStore
     let toasts = ToastCenter()
     let calendar: Calendar
     private let clock: @MainActor () -> Date
 
     private(set) var accounts: [RailAccount] = []
+    /// Every saved view, as stored: the Focus filter hides views from the rail (`views`) but never edits or forgets them.
+    var savedViews: [AccountView] = []
+    /// The Focus filter's visible accounts (`nil`: all of them).
+    private(set) var focusVisible: Set<AccountID>?
+    /// The view sheet on screen (New View, Edit View).
+    var viewSheet: ViewSheet?
     private(set) var mailboxes: [MailboxItem] = []
     private(set) var labels: [AccountID: [SidebarLabel]] = [:]
     private(set) var syncStatus: SyncStatus = .synced(at: Date())
@@ -27,7 +35,7 @@ final class MainWindowModel {
     private(set) var services: AppServices?
     @ObservationIgnored private var live: LiveMainWindowDataSource?
     @ObservationIgnored private var coordinator: WindowListCoordinator?
-    @ObservationIgnored private var lastUndo: UndoToken?
+    @ObservationIgnored var lastUndo: UndoToken?
     /// With real data, an empty account list means "No Accounts"; the fixtures never show it.
     private(set) var isLive = false
     /// Why the real services could not start (for example, the OAuth client is not configured).
@@ -80,6 +88,7 @@ final class MainWindowModel {
     func setFocusVisible(_ accounts: Set<AccountID>?) {
         scoped?.setVisible(accounts)
         services?.setFocusVisibleAccounts(accounts)
+        focusVisible = accounts
         if case let .account(id) = selection.scope, let accounts, !accounts.contains(id) { selection.scope = .all }
         Task { await loadAll() }
     }
@@ -134,11 +143,13 @@ final class MainWindowModel {
     init(
         dataSource: any MainWindowDataSource,
         colors: AccountColorStore,
+        viewStore: AccountViewStore,
         calendar: Calendar = .current,
         clock: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.dataSource = dataSource
         self.colors = colors
+        self.viewStore = viewStore
         self.calendar = calendar
         self.clock = clock
         selection = MailSelectionModel(accountIDs: [])
@@ -152,7 +163,8 @@ final class MainWindowModel {
 
     /// A window for real data: it shows the loading skeleton until `attach` gives it the services (or the reason they failed).
     static func live(colors: AccountColorStore) -> MainWindowModel {
-        let model = MainWindowModel(dataSource: FixtureDataSource(scenario: .empty), colors: colors)
+        let source = FixtureDataSource(scenario: .empty)
+        let model = MainWindowModel(dataSource: source, colors: colors, viewStore: source.viewStore)
         model.isLive = true
         return model
     }
@@ -160,6 +172,7 @@ final class MainWindowModel {
     /// Connects the window to the started services; from here every list, counter and action is the store's.
     func attach(services: AppServices) async {
         self.services = services
+        viewStore = services.viewStore
         routeDefaults = .standard
         routes = RouteStore(data: UserDefaults.standard.data(forKey: RouteStore.defaultsKey))
         let source = await services.makeDataSource()
@@ -210,12 +223,16 @@ final class MainWindowModel {
     func loadAll() async {
         accounts = await dataSource.accounts()
         selection.setAccounts(accounts.map(\.id))
+        savedViews = viewStore.views
+        selection.setViews(views)
         for account in accounts { colors.ensureTint(for: account.id.rawValue) }
         mailboxes = await dataSource.mailboxes()
         for account in accounts { labels[account.id] = await dataSource.labels(for: account.id) }
         if expandedAccounts.isEmpty, let first = accounts.first { expandedAccounts = [first.id] }
         syncStatus = await dataSource.syncStatus()
         restoreLastRouteOnce()
+        // A restored view that the Focus filter hides (or that is gone) falls back like a deleted one.
+        _ = reconcileViews()
         await reloadRows()
         isLoading = false
         openCurrentMailbox()
@@ -234,7 +251,10 @@ final class MainWindowModel {
         await refreshChrome(changed: update.changedAccounts)
         if Set(accounts.map(\.id)) != before {
             selection.setAccounts(accounts.map(\.id))
-            routes.prune(keeping: accounts.map(\.id))
+            // The services already took the removed account out of every view (and deleted the ones left with fewer than two).
+            savedViews = viewStore.views
+            _ = reconcileViews()
+            routes.prune(keeping: accounts.map(\.id), views: savedViews.map(\.id))
             persistRoutes()
             for account in accounts { colors.ensureTint(for: account.id.rawValue) }
             if expandedAccounts.isEmpty, let first = accounts.first { expandedAccounts = [first.id] }
@@ -331,12 +351,29 @@ final class MainWindowModel {
 
     // MARK: Navigation
 
+    /// Drag in the rail: the new order shows at once and is saved (`gn.pref.account-order`), so it survives a relaunch.
     func moveAccount(_ id: AccountID, before target: AccountID) {
         guard id != target, let from = accounts.firstIndex(where: { $0.id == id }) else { return }
         let moved = accounts.remove(at: from)
         let to = accounts.firstIndex { $0.id == target } ?? accounts.endIndex
         accounts.insert(moved, at: to)
         selection.setAccounts(accounts.map(\.id))
+        guard let services else { return }
+        Task {
+            // The rail may show fewer accounts than exist (Focus filter): the saved order is the full list with this one moved.
+            let full = await services.orderedAccounts().map(\.id)
+            guard let order = Self.reordered(full, moving: id, before: target) else { return }
+            try? await services.reorder(order)
+        }
+    }
+
+    /// `ids` with `id` placed right before `target` (`nil` when either is missing or they are the same).
+    nonisolated static func reordered<ID: Hashable>(_ ids: [ID], moving id: ID, before target: ID) -> [ID]? {
+        guard id != target, let from = ids.firstIndex(of: id), ids.contains(target) else { return nil }
+        var result = ids
+        result.remove(at: from)
+        result.insert(id, at: result.firstIndex(of: target) ?? result.endIndex)
+        return result
     }
 
     /// Switching rail entries returns to the place each one was left (SW-71); the first visit is Inbox.
@@ -391,7 +428,12 @@ final class MainWindowModel {
         if isSearching { return "Search for “\(searchText.trimmingCharacters(in: .whitespaces))”" }
         switch selection.mailbox {
         case let .system(box):
-            return box == .inbox && selection.scope == .all ? "Unified Inbox" : box.title
+            guard box == .inbox else { return box.title }
+            switch selection.scope {
+            case .all: return "Unified Inbox"
+            case let .view(id): return view(id)?.name ?? box.title
+            case .account: return box.title
+            }
         case let .label(account, id):
             return labels[account]?.first { $0.id == id }?.name ?? "Label"
         }
@@ -408,6 +450,7 @@ final class MainWindowModel {
         switch selection.scope {
         case .all: "All accounts"
         case let .account(id): account(id)?.name ?? "Account"
+        case let .view(id): view(id)?.name ?? "View"
         }
     }
 
@@ -415,6 +458,7 @@ final class MainWindowModel {
         switch selection.scope {
         case .all: "\(accounts.count) Gmail accounts"
         case let .account(id): account(id)?.email ?? ""
+        case let .view(id): view(id).map { $0.accountIDs.count == 1 ? "1 account" : "\($0.accountIDs.count) accounts" } ?? ""
         }
     }
 
@@ -453,52 +497,6 @@ final class MainWindowModel {
             }
             lastUndo = token
             showUndo(action, rows: rows, first: first) { await live.undo(token) }
-        }
-    }
-
-    /// Single-key shortcuts of the list for the selected conversations, by the set chosen in Settings › Shortcuts (J and K move).
-    func handleKey(_ character: String) -> Bool {
-        let keys = selection.rows.map(\.key).filter { selection.selected.contains($0) }
-        guard !keys.isEmpty else { return false }
-        let first = selection.rows.first { $0.key == keys[0] }
-        let action: ThreadAction?
-        switch (shortcutSet, character) {
-        case (_, "e"), (.gmail, "y"): action = .archive
-        case (.gnative, "d"), (.appleMail, "d"), (.gmail, "#"): action = .trash
-        case (_, "u"), (.gmail, "U"): action = first?.isUnread == true ? .markRead : .markUnread
-        case (.gnative, "s"), (.gmail, "s"): action = first?.isStarred == true ? .unstar : .star
-        case (_, "!"): action = .reportSpam
-        default: action = nil
-        }
-        guard let action else { return false }
-        perform(action, on: keys)
-        return true
-    }
-
-    /// "Next Selection": after archive or trash, the row below (or above) takes the selection; `.none` leaves nothing selected.
-    private func nextSelectionTarget(after keys: [ThreadKey]) -> ThreadKey? {
-        let rows = selection.rows.map(\.key)
-        guard selection.selected.isSuperset(of: keys), let first = rows.firstIndex(where: keys.contains), nextSelection != .none else { return nil }
-        let remaining = rows.enumerated().filter { !keys.contains($0.element) }
-        let below = remaining.first { $0.offset > first }?.element
-        let above = remaining.last { $0.offset < first }?.element
-        return nextSelection == .rowBelow ? (below ?? above) : (above ?? below)
-    }
-
-    private static func verb(_ action: ThreadAction) -> String {
-        action == .archive ? "Archived" : action == .trash ? "Moved to Trash" : "Reported as spam"
-    }
-
-    private func showUndo(_ action: ThreadAction, rows: [ThreadRow], first: ThreadRow, undo: @escaping @MainActor () async -> Void) {
-        let subject = rows.count == 1 ? "“\(first.subject)”" : "\(rows.count) conversations"
-        let request = ToastRequest(
-            kind: .undoable, message: "\(Self.verb(action)) \(subject)", accountID: first.key.accountID, actionTitle: "Undo", duration: 6
-        )
-        toasts.show(request) { [weak self] in
-            Task {
-                await undo()
-                self?.lastUndo = nil
-            }
         }
     }
 

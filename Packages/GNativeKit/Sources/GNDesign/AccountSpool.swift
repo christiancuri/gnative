@@ -7,6 +7,8 @@ public enum AccountSpoolKind: Hashable, Sendable {
     case account(AccountTint, initial: String)
     /// "All accounts": three interlaced rings in the colours of the first accounts.
     case all([AccountTint])
+    /// A saved view: a ring split into one arc per member (in the members' colours) around the first letter of its name.
+    case view([AccountTint], name: String)
     /// The dashed "+" item.
     case add
 }
@@ -94,7 +96,7 @@ public struct AccountSpool: View {
     private var arcColor: Color {
         switch kind {
         case let .account(tint, _): tint.color
-        case let .all(tints): tints.first?.color ?? GNToken.text2.color
+        case let .all(tints), let .view(tints, _): tints.first?.color ?? GNToken.text2.color
         case .add: GNToken.text2.color
         }
     }
@@ -110,6 +112,8 @@ public struct AccountSpool: View {
                 )
         case let .all(tints):
             SpoolDisc(tints: tints)
+        case let .view(tints, name):
+            ViewDisc(tints: tints, initial: String(name.prefix(1)).uppercased())
         case .add:
             Circle()
                 .strokeBorder(GNToken.text3.color, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
@@ -131,6 +135,7 @@ public struct AccountSpool: View {
         switch kind {
         case let .account(_, initial): base = initial
         case .all: base = "All accounts"
+        case let .view(_, name): base = "View \(name)"
         case .add: base = "Add account"
         }
         guard let counter = Self.counterText(unread) else { return base }
@@ -172,6 +177,32 @@ struct SpoolDisc: View {
         let colors = tints.map(\.color)
         let loop = colors + [colors[0]]
         return AngularGradient(colors: loop, center: .center, angle: .degrees(offset * 360))
+    }
+}
+
+/// The disc of a view: a raised disc with the first letter of the name, inside a ring cut into one arc per member. It reads differently
+/// from an account (a solid colour) and from "All accounts" (interlaced full rings) at a glance.
+struct ViewDisc: View {
+    let tints: [AccountTint]
+    let initial: String
+
+    var body: some View {
+        ZStack {
+            Circle().fill(GNToken.bgRaised.color)
+            ForEach(Array(tints.enumerated()), id: \.offset) { index, tint in
+                let slice = 1.0 / Double(max(tints.count, 1))
+                let gap = tints.count > 1 ? 0.025 : 0
+                Circle()
+                    .inset(by: 1.75)
+                    .trim(from: Double(index) * slice + gap, to: Double(index + 1) * slice - gap)
+                    .stroke(tint.color, style: StrokeStyle(lineWidth: 3.5, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+            Text(initial)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(GNToken.text.color)
+        }
+        .frame(width: GNSize.spool, height: GNSize.spool)
     }
 }
 
@@ -270,6 +301,7 @@ struct AccountSpoolSamples: View {
         let all: [AccountTint] = [.sampleTomato, .sampleBlue, .sampleCitron]
         HStack(spacing: 0) {
             AccountSpool(.all(all), isActive: true, unread: 120)
+            AccountSpool(.view([.sampleTomato, .sampleBlue], name: "Work"), isActive: true, unread: 40)
             AccountSpool(.account(.sampleTomato, initial: "P"), unread: 2)
             AccountSpool(.account(.sampleBlue, initial: "N"), isActive: true, unread: 38)
             AccountSpool(.account(.sampleCitron, initial: "A"), status: .signInExpired)

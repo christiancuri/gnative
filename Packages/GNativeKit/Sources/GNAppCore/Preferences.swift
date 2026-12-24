@@ -12,9 +12,13 @@ public struct DomainPreferences: Sendable {
 
     private let storage: PreferencesStorage
 
+    /// The saved views of the rail (`gn.pref.views`).
+    public let views: AccountViewStore
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         storage = PreferencesStorage(defaults: defaults)
+        views = AccountViewStore(defaults: defaults)
     }
 
     // MARK: Account order

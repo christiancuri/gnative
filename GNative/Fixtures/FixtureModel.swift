@@ -1,4 +1,5 @@
 import Foundation
+import GNAppCore
 import GNCore
 import GNDesign
 
@@ -17,9 +18,11 @@ extension MainWindowModel {
             let order = [5, 11, 13, 7, 2, 12, 4]
             colors.setTint(palette[order[index]].tint, for: "fixture-\(name)")
         }
+        let views = AccountViewStore.fixture()
         return MainWindowModel(
-            dataSource: FixtureDataSource(scenario: scenario),
+            dataSource: FixtureDataSource(scenario: scenario, viewStore: views),
             colors: colors,
+            viewStore: views,
             calendar: FixtureDataSource.calendar,
             clock: { FixtureDataSource.now }
         )

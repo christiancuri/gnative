@@ -13,7 +13,7 @@ struct SidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     composeButton.padding(.bottom, 10)
-                    ForEach(model.mailboxes) { item in mailboxRow(item) }
+                    ForEach(model.scopedMailboxes) { item in mailboxRow(item) }
                     labelsSection.padding(.top, 14)
                 }
                 .padding(.horizontal, 8)
@@ -70,7 +70,7 @@ struct SidebarView: View {
 
     @ViewBuilder
     private func counts(for item: MailboxItem) -> some View {
-        if item.mailbox.showsPerAccountCounts, model.selection.scope == .all {
+        if item.mailbox.showsPerAccountCounts, model.selection.scope.isUnified {
             HStack(spacing: 6) {
                 ForEach(item.counts.filter { cappedCount($0.count) != nil }, id: \.accountID) { count in
                     Text(cappedCount(count.count) ?? "")
@@ -79,7 +79,7 @@ struct SidebarView: View {
                 }
             }
         } else {
-            let value = model.selection.scope == .all ? item.total : item.counts.first { model.selection.scope.includes($0.accountID) }?.count ?? 0
+            let value = model.selection.scope.isUnified ? item.total : item.counts.first { model.selection.includes($0.accountID) }?.count ?? 0
             if let text = cappedCount(value) {
                 Text(text).font(GNFont.mono).foregroundStyle(GNToken.text3.color)
             }
@@ -90,7 +90,7 @@ struct SidebarView: View {
 
     @ViewBuilder
     private var labelsSection: some View {
-        let favorites = model.labels.values.flatMap { $0 }.filter(\.isFavorite).filter { model.selection.scope.includes($0.accountID) }
+        let favorites = model.labels.values.flatMap { $0 }.filter(\.isFavorite).filter { model.selection.includes($0.accountID) }
         if !favorites.isEmpty {
             sectionTitle("Favorites")
             ForEach(favorites) { label in labelRow(label, showsDot: true) }
@@ -106,9 +106,10 @@ struct SidebarView: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(model.labels[id] ?? []) { label in labelRow(label, showsDot: false) }
             }
-        case .all:
+        case .all, .view:
+            // "All accounts" lists every account; a view only its members.
             sectionTitle("Labels by account")
-            ForEach(model.accounts) { account in accountGroup(account) }
+            ForEach(model.scopeAccounts) { account in accountGroup(account) }
         }
     }
 

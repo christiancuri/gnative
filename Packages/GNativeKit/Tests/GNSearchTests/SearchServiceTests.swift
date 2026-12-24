@@ -7,6 +7,22 @@ import Testing
 
 @Suite("GNSearch: local search through the Gmail syntax")
 struct LocalSearchTests {
+    @Test func aSetOfAccountsOnlyReturnsItsMembers() async throws {
+        let harness = try await Harness()
+        let third = Account(id: AccountID("acc-c"), email: "carol@example.test", name: "Carol Test", position: 2)
+        try await harness.store.save(account: third)
+        try await harness.put("in-a", account: harness.accountA.id, subject: "budget a")
+        try await harness.put("in-b", account: harness.accountB.id, subject: "budget b")
+        try await harness.put("in-c", account: third.id, subject: "budget c")
+        let both = try await harness.search("budget", accounts: .accounts([harness.accountA.id, third.id]))
+        #expect(Set(both.threadIDs) == ["in-a", "in-c"])
+        // Unknown ids are ignored; an empty set finds nothing.
+        let ghost = try await harness.search("budget", accounts: .accounts([harness.accountB.id, AccountID("ghost")]))
+        #expect(ghost.threadIDs == ["in-b"])
+        #expect(try await harness.search("budget", accounts: .accounts([])).threadIDs.isEmpty)
+        #expect(Set(try await harness.search("budget", accounts: .all).threadIDs) == ["in-a", "in-b", "in-c"])
+    }
+
     @Test func scopeInboxExcludesArchivedAndAllMailExcludesTrashAndSpam() async throws {
         let harness = try await Harness()
         try await harness.put("inbox", daysAgo: 3, subject: "invoice one")

@@ -50,7 +50,7 @@ struct RouteStoreTests {
         store.save(route(.system(.sent), account: b), for: .account(b))
         store.save(route(.system(.starred), account: a), for: .all)
         store.setActive(.account(b))
-        store.prune(keeping: [a])
+        store.prune(keeping: [a], views: [])
         #expect(store.route(for: .account(b)) == .inbox)
         #expect(store.route(for: .account(a)).mailbox.selection == .system(.sent))
         #expect(store.route(for: .all).mailbox.selection == .system(.starred))

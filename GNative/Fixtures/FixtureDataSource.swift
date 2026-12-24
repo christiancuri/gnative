@@ -1,5 +1,16 @@
 import Foundation
+import GNAppCore
 import GNCore
+
+extension AccountViewStore {
+    /// A store over a fresh, empty defaults suite (fixtures, captures and previews).
+    static func fixture() -> AccountViewStore {
+        let suite = "gn.fixture.views.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defaults.removePersistentDomain(forName: suite)
+        return AccountViewStore(defaults: defaults)
+    }
+}
 
 /// In-memory fictional mailbox for the main window (SW-31). People, companies and addresses are made up;
 /// `.example` is a reserved domain. SW-33 replaces this with GNStore and GNSync.
@@ -36,11 +47,14 @@ actor FixtureDataSource: MainWindowDataSource {
     private var records: [Record]
     private let accountList: [RailAccount]
     private let labelList: [AccountID: [SidebarLabel]]
+    /// The saved views of the fixtures, over throwaway defaults: a view created in a capture never reaches the real preferences.
+    nonisolated let viewStore: AccountViewStore
     nonisolated let stream: AsyncStream<DataSourceUpdate>
     private nonisolated let continuation: AsyncStream<DataSourceUpdate>.Continuation
 
-    init(scenario: Scenario = .normal) {
+    init(scenario: Scenario = .normal, viewStore: AccountViewStore = AccountViewStore.fixture()) {
         self.scenario = scenario
+        self.viewStore = viewStore
         var made = FixtureData.accounts(for: scenario)
         let limit = scenario == .manyAccounts ? made.count : 3
         made = Array(made.prefix(limit))
@@ -82,7 +96,8 @@ actor FixtureDataSource: MainWindowDataSource {
         let text = query.search.trimmingCharacters(in: .whitespaces).lowercased()
         let names = Dictionary(uniqueKeysWithValues: (labelList.values.flatMap { $0 }).map { ($0.accountID.rawValue + "/" + $0.id, $0.name) })
         var rows: [ThreadRow] = []
-        for record in records where query.scope.includes(record.row.key.accountID) {
+        let views = viewStore.views
+        for record in records where query.scope.includes(record.row.key.accountID, views: views) {
             var row = record.row
             if query.isSearch {
                 guard matches(record, text: text, scope: query.searchScope) else { continue }

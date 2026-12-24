@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import GNCore
+import GNDesign
 import SwiftUI
 
 /// Debug-only: with `GN_CAPTURE_DIR` set, the app renders the main window scenarios (dark and light) as PNG
@@ -11,6 +12,17 @@ enum MainWindowCapture {
         let name: String
         let fixture: FixtureDataSource.Scenario
         let configure: @MainActor (MainWindowModel) async -> Void
+        /// Popovers and sheets are windows of their own that an off-screen capture would miss: they are drawn over the window instead.
+        var overlay: (@MainActor (MainWindowModel) -> AnyView)?
+    }
+
+    private static let work: [AccountID] = [FixtureDataSource.personal, FixtureDataSource.nodo]
+
+    /// A saved view of two of the three fixture accounts, selected.
+    private static func openWorkView(_ model: MainWindowModel) async {
+        try? await model.createView(name: "Work", accountIDs: work)
+        await model.reloadRows()
+        if let first = model.selection.rows.first?.key { model.selection.selectOnly(first) }
     }
 
     private static var scenarios: [Scenario] {
@@ -36,6 +48,27 @@ enum MainWindowCapture {
             Scenario(name: "rail-many-accounts", fixture: .manyAccounts) { model in
                 model.toasts.show(.archived("Viewing confirmed: Rua Harmonia 412", account: FixtureDataSource.nodo)) {}
             },
+            Scenario(name: "view-selected", fixture: .normal, configure: { model in await openWorkView(model) }),
+            Scenario(name: "view-add-menu", fixture: .normal, configure: { model in await openWorkView(model) }, overlay: { _ in
+                AnyView(
+                    AddMenuCard(addViewDisabledReason: nil, onAddAccount: {}, onAddView: {})
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .shadow(radius: 12, y: 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.leading, 84)
+                        .padding(.top, 352)
+                )
+            }),
+            Scenario(name: "view-sheet", fixture: .normal, configure: { model in await openWorkView(model) }, overlay: { model in
+                AnyView(
+                    ZStack {
+                        Color.black.opacity(0.35)
+                        ViewSheetView(model: model, sheet: .create, preset: ("Work", Set(work)))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .shadow(radius: 24, y: 8)
+                    }
+                )
+            }),
         ]
     }
 
@@ -57,7 +90,8 @@ enum MainWindowCapture {
         await model.loadAll()
         await scenario.configure(model)
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let hosting = NSHostingView(rootView: MainWindowView(model: model).frame(width: 1440, height: 900))
+        let root = MainWindowView(model: model).overlay { scenario.overlay?(model) }.frame(width: 1440, height: 900)
+        let hosting = NSHostingView(rootView: root)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],

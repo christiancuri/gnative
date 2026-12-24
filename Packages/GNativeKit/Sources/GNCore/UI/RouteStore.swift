@@ -54,10 +54,13 @@ public struct RouteStore: Hashable, Sendable, Codable {
 
     public init() {}
 
+    private static let viewPrefix = "view:"
+
     private static func key(_ scope: AccountScope) -> String {
         switch scope {
         case .all: allKey
         case let .account(id): id.rawValue
+        case let .view(id): viewPrefix + id.rawValue
         }
     }
 
@@ -71,14 +74,16 @@ public struct RouteStore: Hashable, Sendable, Codable {
     /// The entry the user was on when the app last ran.
     public var activeScope: AccountScope? {
         guard let activeKey else { return nil }
-        return activeKey == Self.allKey ? .all : .account(AccountID(activeKey))
+        if activeKey == Self.allKey { return .all }
+        if activeKey.hasPrefix(Self.viewPrefix) { return .view(AccountViewID(String(activeKey.dropFirst(Self.viewPrefix.count)))) }
+        return .account(AccountID(activeKey))
     }
 
     public mutating func setActive(_ scope: AccountScope) { activeKey = Self.key(scope) }
 
-    /// Drops the routes of accounts that are gone (and the active entry if it was one of them).
-    public mutating func prune(keeping accounts: [AccountID]) {
-        let live = Set(accounts.map(\.rawValue)).union([Self.allKey])
+    /// Drops the routes of accounts and views that are gone (and the active entry if it was one of them).
+    public mutating func prune(keeping accounts: [AccountID], views: [AccountViewID]) {
+        let live = Set(accounts.map(\.rawValue)).union(views.map { Self.viewPrefix + $0.rawValue }).union([Self.allKey])
         routes = routes.filter { live.contains($0.key) }
         if let activeKey, !live.contains(activeKey) { self.activeKey = nil }
     }

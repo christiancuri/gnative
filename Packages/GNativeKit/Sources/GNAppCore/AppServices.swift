@@ -128,6 +128,8 @@ public actor AppServices {
         startPump()
         if configuration.monitorsSystem { await coordinator.startMonitoringSystem() }
         accounts = preferences.ordered(try await store.accounts()) { $0.id }
+        // Views that name an account that is gone (removed while the app was not looking) lose it.
+        preferences.views.prune(keeping: accounts.map(\.id))
         for account in accounts { await launch(account) }
         await refreshBadge()
         hub.publish(Set(accounts.map(\.id)))
@@ -251,6 +253,8 @@ public actor AppServices {
         preferences.forgetNotificationSetting(for: id)
         accounts.removeAll { $0.id == id }
         preferences.accountOrder = accounts.map(\.id)
+        // The account leaves every view; a view left with fewer than two accounts is deleted (the window falls back, see `MailSelectionModel.setViews`).
+        preferences.views.prune(keeping: accounts.map(\.id))
         for key in [id] {
             authenticators[key] = nil
             clients[key] = nil
@@ -278,6 +282,51 @@ public actor AppServices {
             accounts[position] = moved
         }
         hub.publish(Set(ids))
+    }
+
+    // MARK: Views
+
+    /// The saved views, in rail order.
+    public nonisolated var viewStore: AccountViewStore { preferences.views }
+
+    public func views() -> [AccountView] { preferences.views.views }
+
+    /// Saves a view of two or more accounts (`AccountViewError` when the name or the members are not valid).
+    @discardableResult
+    public func createView(name: String, accountIDs: [AccountID]) throws -> AccountView {
+        let view = try preferences.views.create(name: name, accountIDs: accountIDs, railOrder: accounts.map(\.id))
+        hub.publish(Set(view.accountIDs))
+        return view
+    }
+
+    /// Renames a view and/or changes its members.
+    @discardableResult
+    public func updateView(_ id: AccountViewID, name: String, accountIDs: [AccountID]) throws -> AccountView {
+        let old = preferences.views.view(id)
+        let view = try preferences.views.update(id, name: name, accountIDs: accountIDs, railOrder: accounts.map(\.id))
+        hub.publish(Set(view.accountIDs).union(old?.accountIDs ?? []))
+        return view
+    }
+
+    public func deleteView(_ id: AccountViewID) {
+        let old = preferences.views.view(id)
+        if preferences.views.delete(id), let old { hub.publish(Set(old.accountIDs)) }
+    }
+
+    /// Moves a view to `index` among the views.
+    public func moveView(_ id: AccountViewID, to index: Int) throws {
+        try preferences.views.move(id, to: index)
+    }
+
+    /// Saves a new order of the views. `ids` must be exactly the existing views.
+    public func reorderViews(_ ids: [AccountViewID]) throws {
+        try preferences.views.reorder(ids)
+    }
+
+    /// The badge of each view circle: the sum of its members' inbox unread counts.
+    public func viewUnread() async -> [AccountViewID: Int] {
+        let rail = await railAccounts()
+        return Dictionary(uniqueKeysWithValues: preferences.views.views.map { ($0.id, $0.unread(in: rail)) })
     }
 
     static func displayName(for email: String) -> String {

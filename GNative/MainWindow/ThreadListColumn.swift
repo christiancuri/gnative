@@ -105,6 +105,7 @@ struct ThreadListColumn: View {
         switch model.selection.scope {
         case .all: "Search all mail"
         case let .account(id): "Search \(model.account(id)?.name ?? "mail")"
+        case let .view(id): "Search \(model.view(id)?.name ?? "view")"
         }
     }
 
@@ -116,8 +117,10 @@ struct ThreadListColumn: View {
                 scopeTab("Inbox", .inbox)
                 scopeTab("All Mail", .allMail)
                 Spacer()
-                if model.selection.scope == .all {
-                    Text("all \(model.accounts.count) accounts").font(GNFont.control).foregroundStyle(GNToken.text3.color)
+                if model.selection.scope.isUnified {
+                    let count = model.scopeAccounts.count
+                    Text(model.selection.scope == .all ? "all \(count) accounts" : "\(count) accounts")
+                        .font(GNFont.control).foregroundStyle(GNToken.text3.color)
                 }
             } else {
                 ForEach(ListFilter.allCases, id: \.self) { filter in
@@ -179,7 +182,7 @@ struct ThreadListColumn: View {
                 buttonTitle: nil,
                 action: {}
             )
-        } else if let expired = model.expiredAccounts.first(where: { model.selection.scope.includes($0.id) }) {
+        } else if let expired = model.expiredAccounts.first(where: { model.selection.includes($0.id) }) {
             StatusCard(
                 title: "\(expired.name) needs you to sign in again",
                 message: "Sign in again to keep syncing. Your mail stays readable.",

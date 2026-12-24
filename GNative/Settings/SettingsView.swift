@@ -75,7 +75,8 @@ struct SettingsMenu: View {
             header.padding(.horizontal, 16).padding(.top, 10).frame(height: 66, alignment: .top)
             VStack(spacing: 2) {
                 switch model.scope {
-                case .all: appItems
+                // Settings has no page of its own for a view: it never selects one, and shows the app panels if it did.
+                case .all, .view: appItems
                 case .account: accountItems
                 }
             }
@@ -200,7 +201,7 @@ struct SettingsContent: View {
 
     private var title: String {
         switch model.scope {
-        case .all: model.appPane.title
+        case .all, .view: model.appPane.title
         case .account: model.accountPage.title
         }
     }
@@ -227,7 +228,7 @@ struct SettingsContent: View {
 
     @ViewBuilder private var pane: some View {
         switch model.scope {
-        case .all:
+        case .all, .view:
             switch model.appPane {
             case .general: GeneralPane(model: model)
             case .appearance: AppearancePane(model: model)

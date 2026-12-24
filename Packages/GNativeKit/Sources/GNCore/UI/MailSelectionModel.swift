@@ -28,6 +28,8 @@ public final class MailSelectionModel {
     /// Order of `rows` (set by the model that loads them).
     public var sort: ListSort = .newest
     public private(set) var accountIDs: [AccountID]
+    /// The saved views (what a `.view` scope resolves against), in rail order. With the focus filter on, the window passes the filtered ones.
+    public private(set) var views: [AccountView]
     /// Rows of the visible list, newest first (pinned rows first).
     public private(set) var rows: [ThreadRow] = []
     public private(set) var selected: Set<ThreadKey> = []
@@ -40,8 +42,9 @@ public final class MailSelectionModel {
     @ObservationIgnored public var onFocusChange: (() -> Void)?
     private var anchor: ThreadKey?
 
-    public init(accountIDs: [AccountID], scope: AccountScope = .all, mailbox: MailboxSelection = .system(.inbox)) {
+    public init(accountIDs: [AccountID], views: [AccountView] = [], scope: AccountScope = .all, mailbox: MailboxSelection = .system(.inbox)) {
         self.accountIDs = accountIDs
+        self.views = views
         self.scope = scope
         self.mailbox = mailbox
     }
@@ -51,14 +54,36 @@ public final class MailSelectionModel {
         switch scope {
         case .all: Set(accountIDs)
         case let .account(id): [id]
+        case let .view(id): Set(views.first { $0.id == id }?.members(among: accountIDs) ?? [])
         }
     }
+
+    /// Whether `id` is in the scope on screen.
+    public func includes(_ id: AccountID) -> Bool { visibleAccountIDs.contains(id) }
 
     public var isMultiSelection: Bool { selected.count > 1 }
 
     public func setAccounts(_ ids: [AccountID]) {
         accountIDs = ids
-        if case let .account(id) = scope, !ids.contains(id) { scope = .all }
+        switch scope {
+        case .all: break
+        case let .account(id): if !ids.contains(id) { scope = .all }
+        case .view: if visibleAccountIDs.isEmpty { scope = AccountViewRules.fallbackScope(accountIDs: ids) }
+        }
+    }
+
+    /// Replaces the saved views. A selected view that is gone, or has no member left, falls back to the single remaining account or to
+    /// "All accounts". A selected view whose members changed clears the list and the selection: the window loads it again.
+    public func setViews(_ newViews: [AccountView]) {
+        let before = visibleAccountIDs
+        views = newViews
+        guard case .view = scope else { return }
+        if visibleAccountIDs.isEmpty {
+            scope = AccountViewRules.fallbackScope(accountIDs: accountIDs)
+        } else if visibleAccountIDs != before {
+            clearSelection()
+            rows = []
+        }
     }
 
     // MARK: Selection

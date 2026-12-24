@@ -7,6 +7,7 @@ import SwiftUI
 struct AccountRailView: View {
     let model: MainWindowModel
     var onAddAccount: () -> Void = {}
+    var onAddView: () -> Void = {}
     var onDraftWithAI: () -> Void = {}
     var onOpenSettings: () -> Void = {}
     var onSignIn: (RailAccount) -> Void = { _ in }
@@ -15,6 +16,10 @@ struct AccountRailView: View {
     @State private var signInCard: AccountID?
     @State private var hoverTask: Task<Void, Never>?
     @State private var dropTarget: AccountID?
+    @State private var viewHoverCard: AccountViewID?
+    @State private var viewDropTarget: AccountViewID?
+    @State private var addMenu = false
+    private static let viewDragPrefix = "view:"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,12 +29,10 @@ struct AccountRailView: View {
             }
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 10) {
+                    ForEach(model.views) { view in viewItem(view) }
+                    if !model.views.isEmpty { viewsDivider }
                     ForEach(model.accounts) { account in accountItem(account) }
-                    AccountSpool(.add)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: onAddAccount)
-                        .accessibilityAddTraits(.isButton)
-                        .padding(.bottom, 12)
+                    addItem.padding(.bottom, 12)
                 }
                 .padding(.vertical, 14)
             }
@@ -51,6 +54,76 @@ struct AccountRailView: View {
             LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
             Rectangle().fill(.black)
             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
+        }
+    }
+
+    /// Between the views and the accounts.
+    private var viewsDivider: some View {
+        // `border` is too close to the rail background in light mode; text-3 at half strength reads in both themes.
+        Rectangle().fill(GNToken.text3.color.opacity(0.5)).frame(width: 40, height: 1).padding(.vertical, 2)
+    }
+
+    /// "+" opens a small menu: Add Account… and Add View….
+    private var addItem: some View {
+        AccountSpool(.add)
+            .contentShape(Rectangle())
+            .onTapGesture { addMenu = true }
+            .accessibilityAddTraits(.isButton)
+            .popover(isPresented: $addMenu, attachmentAnchor: .rect(.bounds), arrowEdge: .trailing) {
+                AddMenuCard(
+                    addViewDisabledReason: model.addViewDisabledReason,
+                    onAddAccount: {
+                        addMenu = false
+                        onAddAccount()
+                    },
+                    onAddView: {
+                        addMenu = false
+                        onAddView()
+                    }
+                )
+            }
+    }
+
+    private func viewItem(_ view: AccountView) -> some View {
+        let tints = view.accountIDs.map { model.tintFor($0) }
+        let isActive = model.selection.scope == .view(view.id)
+        let members = view.accountIDs.compactMap { model.account($0) }
+        return AccountSpool(.view(tints, name: view.name), isActive: isActive, unread: model.unread(of: view))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                viewHoverCard = nil
+                model.select(scope: .view(view.id))
+            }
+            .onHover { inside in hoverView(inside, view.id) }
+            .popover(
+                isPresented: Binding(get: { viewHoverCard == view.id }, set: { if !$0 { viewHoverCard = nil } }),
+                attachmentAnchor: .rect(.bounds),
+                arrowEdge: .trailing
+            ) { ViewHoverCard(view: view, members: members, tintFor: model.tintFor, unread: model.unread(of: view)) }
+            .overlay(alignment: .top) {
+                if viewDropTarget == view.id { Rectangle().fill(GNToken.text.color).frame(width: 40, height: 2).offset(y: -6) }
+            }
+            .draggable(Self.viewDragPrefix + view.id.rawValue)
+            .dropDestination(for: String.self) { items, _ in
+                guard let payload = items.first, payload.hasPrefix(Self.viewDragPrefix) else { return false }
+                model.moveView(AccountViewID(String(payload.dropFirst(Self.viewDragPrefix.count))), before: view.id)
+                return true
+            } isTargeted: { targeted in
+                viewDropTarget = targeted ? view.id : (viewDropTarget == view.id ? nil : viewDropTarget)
+            }
+            .contextMenu { ViewContextMenu(model: model, view: view) }
+            .accessibilityLabel(view.name)
+    }
+
+    private func hoverView(_ inside: Bool, _ id: AccountViewID) {
+        hoverTask?.cancel()
+        if inside {
+            hoverTask = Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                if !Task.isCancelled { viewHoverCard = id }
+            }
+        } else if viewHoverCard == id {
+            viewHoverCard = nil
         }
     }
 
@@ -99,7 +172,7 @@ struct AccountRailView: View {
         }
         .draggable(account.id.rawValue)
         .dropDestination(for: String.self) { items, _ in
-            guard let moved = items.first else { return false }
+            guard let moved = items.first, !moved.hasPrefix(Self.viewDragPrefix) else { return false }
             model.moveAccount(AccountID(moved), before: account.id)
             return true
         } isTargeted: { targeted in
@@ -165,6 +238,81 @@ struct AccountHoverCard: View {
         .padding(14)
         .frame(minWidth: 220, alignment: .leading)
         .background(GNToken.bgRaised.color)
+    }
+}
+
+/// The "+" menu of the rail (280 pt, the popover style of labels, move and snooze).
+struct AddMenuCard: View {
+    let addViewDisabledReason: String?
+    let onAddAccount: () -> Void
+    let onAddView: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            row("person.crop.circle.badge.plus", "Add Account…", subtitle: nil, enabled: true, action: onAddAccount)
+            row("rectangle.stack.badge.plus", "Add View…", subtitle: addViewDisabledReason, enabled: addViewDisabledReason == nil, action: onAddView)
+        }
+        .padding(8)
+        .frame(width: 280, alignment: .leading)
+        .background(GNToken.bgRaised.color)
+    }
+
+    private func row(_ symbol: String, _ title: String, subtitle: String?, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).font(.system(size: 14)).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(GNFont.control)
+                    if let subtitle { Text(subtitle).font(GNFont.hint).foregroundStyle(GNToken.text3.color) }
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(enabled ? GNToken.text.color : GNToken.text3.color)
+            .padding(.horizontal, 10)
+            .frame(height: subtitle == nil ? 36 : 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+}
+
+/// Hover card of a view: its name and its members.
+struct ViewHoverCard: View {
+    let view: AccountView
+    let members: [RailAccount]
+    let tintFor: (AccountID) -> AccountTint
+    let unread: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(view.name).font(GNFont.title).foregroundStyle(GNToken.text.color)
+            ForEach(members) { member in
+                HStack(spacing: 6) {
+                    Circle().fill(tintFor(member.id).color).frame(width: 8, height: 8)
+                    Text(member.email).font(GNFont.control).foregroundStyle(GNToken.text2.color)
+                }
+            }
+            Text(unread > 0 ? "\(unread) unread" : "No unread").font(GNFont.hint).foregroundStyle(GNToken.text3.color)
+        }
+        .padding(14)
+        .frame(minWidth: 220, alignment: .leading)
+        .background(GNToken.bgRaised.color)
+    }
+}
+
+/// Right-click menu of a view: edit, mark the members' inboxes as read, delete (no mail is touched, so no confirmation).
+struct ViewContextMenu: View {
+    let model: MainWindowModel
+    let view: AccountView
+
+    var body: some View {
+        Text(view.name)
+        Divider()
+        Button("Edit View…") { model.viewSheet = .edit(view.id) }
+        Button("Mark All as Read") { model.markAllRead(view: view) }
+        Divider()
+        Button("Delete View", role: .destructive) { Task { await model.deleteView(view.id) } }
     }
 }
 

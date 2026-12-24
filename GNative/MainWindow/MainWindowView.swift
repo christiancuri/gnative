@@ -13,7 +13,7 @@ struct MainWindowView: View {
     var body: some View {
         HStack(spacing: 0) {
             AccountRailView(
-                model: model, onAddAccount: { model.addAccount() }, onDraftWithAI: { composer?.openAIHome() },
+                model: model, onAddAccount: { model.addAccount() }, onAddView: { model.showNewViewSheet() }, onDraftWithAI: { composer?.openAIHome() },
                 onOpenSettings: { openWindow(id: SettingsScene.windowID) }, onSignIn: { model.reauthenticate($0) }
             )
             divider
@@ -47,6 +47,7 @@ struct MainWindowView: View {
         }
         .animation(.easeOut(duration: 0.18), value: model.isSigningIn)
         .sheet(item: $model.labelSheet) { LabelSheetView(model: model, sheet: $0) }
+        .sheet(item: $model.viewSheet) { ViewSheetView(model: model, sheet: $0) }
         .onAppear {
             model.openRawSource = { openWindow(id: RawSourceView.windowID, value: $0) }
             model.openSettingsWindow = { openWindow(id: SettingsScene.windowID) }

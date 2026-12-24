@@ -344,6 +344,8 @@ final class SystemIntegration {
         let live: @MainActor () -> Bool = { [main] in main.services != nil && main.activeConversation?.content != nil }
         let hasAccounts: @MainActor () -> Bool = { [main] in main.services != nil && !main.accounts.isEmpty }
         center.register(.newLabel, enabled: hasAccounts) { [main] in main.newLabel() }
+        let canAddView: @MainActor () -> Bool = { [main] in main.canCreateView }
+        center.register(.newView, enabled: canAddView) { [main] in main.showNewViewSheet() }
         center.register(.rawSource, enabled: live) { [main] in
             guard let content = main.activeConversation?.content, let last = content.messages.last else { return }
             main.openRawSource(RawSourceID(key: content.key, messageID: last.id, subject: content.subject))

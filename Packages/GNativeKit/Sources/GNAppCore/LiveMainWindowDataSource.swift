@@ -111,6 +111,10 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
         switch scope {
         case .all: return all
         case let .account(id): return all.contains(id) ? [id] : []
+        case let .view(id):
+            // The members that still exist, in rail order. An unknown view is an empty list.
+            let members = Set(preferences.views.view(id)?.accountIDs ?? [])
+            return all.filter { members.contains($0) }
         }
     }
 
@@ -153,6 +157,7 @@ public final class LiveMainWindowDataSource: MainWindowDataSource, Sendable {
         switch query.scope {
         case .all: selection = .all
         case let .account(id): selection = .account(id)
+        case .view: selection = .accounts(Set(accounts))
         }
         let mailbox: SearchMailbox = query.searchScope == .inbox ? .inbox : .allMail
         let outcome = try? await services.searchService().search(query.search, scope: SearchScope(mailbox: mailbox, accounts: selection))

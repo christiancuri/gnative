@@ -43,7 +43,7 @@ extension MainWindowModel {
     func restoreLastRouteOnce() {
         guard !didRestoreRoutes else { return }
         didRestoreRoutes = true
-        routes.prune(keeping: accounts.map(\.id))
+        routes.prune(keeping: accounts.map(\.id), views: savedViews.map(\.id))
         guard routeDefaults != nil, let scope = routes.activeScope else { return }
         applyRoute(of: scope)
     }

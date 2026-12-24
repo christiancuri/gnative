@@ -29,6 +29,7 @@ struct AppMenuCommands: Commands {
             .keyboardShortcut("o", modifiers: .command)
             .disabled(main.selection.focused == nil)
             item("New Label…", .newLabel)
+            item("New View…", .newView)
             item("Attach Files…", .attachFiles, key: KeyStroke("a", [.command, .shift]))
             Divider()
             item("Export as PDF…", .exportPDF)

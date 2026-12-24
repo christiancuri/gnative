@@ -13,6 +13,8 @@ public enum AccountSelection: Hashable, Sendable {
     case account(AccountID)
     /// Unified search: every account the store knows.
     case all
+    /// Unified search over a set of accounts (a saved view): results only come from the ones the store knows.
+    case accounts(Set<AccountID>)
 }
 
 public struct SearchScope: Hashable, Sendable {

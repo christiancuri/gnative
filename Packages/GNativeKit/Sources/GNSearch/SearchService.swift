@@ -99,6 +99,7 @@ public final class SearchService: Sendable {
         switch selection {
         case let .account(id): [id]
         case .all: try await store.accounts().map(\.id)
+        case let .accounts(wanted): try await store.accounts().map(\.id).filter(wanted.contains)
         }
     }
 
