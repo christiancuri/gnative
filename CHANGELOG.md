@@ -3,6 +3,11 @@
 All notable changes to gnative. Each `## <version>` section is used as the
 GitHub Release notes and the in-app (Sparkle) update notes.
 
+## 0.4.0
+
+- **Views**: group two or more accounts into a view of their own. Click "+" in the account bar and choose Add View…, pick a name and the accounts, and the view gets its own circle under "All accounts". It works like the unified inbox, but only for those accounts: the mailboxes, counters, labels and search show only their mail, and the circle's badge is their unread total. Right-click a view to edit, mark all as read or delete it; drag to reorder.
+- **Account order is kept**: the order you set by dragging accounts in the bar now survives a restart.
+
 ## 0.3.9
 
 - **Quitting no longer affects your other devices**: closing gnative used to turn off Gmail push for the whole mailbox, so gnative on another device could stop getting new mail right away. It now leaves push on.
