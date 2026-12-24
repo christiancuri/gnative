@@ -10,6 +10,9 @@ public sealed record AppPaths(string DataRoot)
 
     public string Logs => Path.Combine(DataRoot, "logs");
 
+    /// <summary>The saved views of the rail (<c>views.json</c>).</summary>
+    public string Views => Path.Combine(DataRoot, "views.json");
+
     public static AppPaths ForCurrentUser() =>
         new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName));
 }

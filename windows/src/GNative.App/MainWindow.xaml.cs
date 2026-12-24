@@ -5,6 +5,7 @@ using GNative.Desktop.Diagnostics;
 using GNative.Desktop.Launch;
 using GNative.Desktop.Mail;
 using GNative.Desktop.Updates;
+using GNative.Desktop.Views;
 using GNative.Desktop.ViewModels;
 using GNative.Updates;
 using Microsoft.UI;
@@ -48,7 +49,7 @@ public sealed partial class MainWindow : Window
             options.UpdateFeed ?? UpdateFeed.DefaultUrl,
             UpdateLog.For(AppPaths.ForCurrentUser().Logs));
         var version = typeof(MainWindow).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
-        ViewModel = new MainWindowViewModel(Fixture, TimeZoneInfo.Utc, FixtureMailSource.TintOf, new UpdatesModel(_updates, version));
+        ViewModel = new MainWindowViewModel(Fixture, TimeZoneInfo.Utc, FixtureMailSource.TintOf, new UpdatesModel(_updates, version), new AccountViewStore(AppPaths.ForCurrentUser().Views));
         InitializeComponent();
 #if GN_BENCH
         if (Bench.ListBench.PathFromArguments() is { } benchPath)
@@ -191,6 +192,77 @@ public sealed partial class MainWindow : Window
     private void RestartToUpdate_Click(object sender, RoutedEventArgs e) => _ = ViewModel.Updates.RestartAsync();
 
     private void AllAccounts_Click(object sender, RoutedEventArgs e) => ViewModel.SelectAllAccounts();
+
+    private void View_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is ViewItemViewModel view)
+        {
+            ViewModel.SelectView(view.View.Id);
+        }
+    }
+
+    /// <summary>Right-click on a view circle: Edit view…, Mark all as read, Delete view (no mail is touched, so no confirmation).</summary>
+    private void View_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (((FrameworkElement)sender).DataContext is not ViewItemViewModel item)
+        {
+            return;
+        }
+
+        var id = item.View.Id;
+        var flyout = new MenuFlyout();
+        var icons = new FontFamily((string)Application.Current.Resources["GnIcons"]);
+        var edit = new MenuFlyoutItem { Text = "Edit view…", Icon = new FontIcon { Glyph = "\uE70F", FontFamily = icons } };
+        edit.Click += (_, _) => _ = ShowViewEditorAsync(ViewModel.EditViewEditor(id));
+        var read = new MenuFlyoutItem { Text = "Mark all as read", Icon = new FontIcon { Glyph = "\uE8C3", FontFamily = icons } };
+        read.Click += (_, _) => ViewModel.MarkViewRead(id);
+        var delete = new MenuFlyoutItem { Text = "Delete view", Icon = new FontIcon { Glyph = "\uE74D", FontFamily = icons } };
+        delete.Click += (_, _) => ViewModel.DeleteView(id);
+        flyout.Items.Add(edit);
+        flyout.Items.Add(read);
+        flyout.Items.Add(new MenuFlyoutSeparator());
+        flyout.Items.Add(delete);
+
+        if (args.TryGetPosition(sender, out var point))
+        {
+            flyout.ShowAt(sender, point);
+        }
+        else
+        {
+            flyout.ShowAt((FrameworkElement)sender);
+        }
+
+        args.Handled = true;
+    }
+
+    private void AddFlyout_Opening(object? sender, object e)
+    {
+        AddViewItem.IsEnabled = ViewModel.CanAddView;
+        ToolTipService.SetToolTip(AddViewItem, ViewModel.AddViewDisabledReason);
+    }
+
+    private void AddView_Click(object sender, RoutedEventArgs e) => _ = ShowViewEditorAsync(ViewModel.NewViewEditor());
+
+    private bool _editorOpen;
+
+    /// <summary>The sheet for a new or an existing view; Create / Save stays off until there is a name and two accounts.</summary>
+    private async Task ShowViewEditorAsync(ViewEditorModel? editor)
+    {
+        if (editor is null || _editorOpen || Root.XamlRoot is null)
+        {
+            return;
+        }
+
+        _editorOpen = true;
+        try
+        {
+            _ = await new Controls.ViewEditorDialog(editor, Root.XamlRoot, Root.ActualTheme).ShowAsync();
+        }
+        finally
+        {
+            _editorOpen = false;
+        }
+    }
 
     private void Account_Click(object sender, RoutedEventArgs e)
     {

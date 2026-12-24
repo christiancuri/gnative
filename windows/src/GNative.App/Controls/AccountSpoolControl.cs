@@ -11,12 +11,13 @@ public enum SpoolKind
 {
     Account,
     All,
+    View,
     Add,
 }
 
 /// <summary>
 /// The account "spool" of the rail (HANDOFF section 3): a 40 px disc with concentric rings and the account initial, laid out in a
-/// 76 wide, 50 high cell. The active one gets a 2 px ring and a 4x30 mark on the rail's edge; the unread count is a pill at the corner.
+/// 76 wide, 50 high cell. A saved view draws its initial in a raised disc inside a ring of one arc per member. The active one gets a 2 px ring and a 4x30 mark on the rail's edge; the unread count is a pill at the corner.
 /// </summary>
 public sealed partial class AccountSpoolControl : ThemedControl
 {
@@ -120,6 +121,9 @@ public sealed partial class AccountSpoolControl : ThemedControl
             case SpoolKind.All when TintKeys is { Count: > 0 } keys:
                 DrawDisc(spool, keys);
                 break;
+            case SpoolKind.View when TintKeys is { Count: > 0 } keys:
+                DrawViewDisc(spool, keys);
+                break;
             case SpoolKind.Add:
                 spool.Children.Add(new Ellipse
                 {
@@ -182,6 +186,58 @@ public sealed partial class AccountSpoolControl : ThemedControl
         {
             host.Children.Add(Ring(diameter - (index * 9), 4.5, Tint(keys[index])));
         }
+    }
+
+    /// <summary>A saved view: a raised disc with the first letter of its name, inside a ring cut into one arc per member.</summary>
+    private void DrawViewDisc(Grid host, IReadOnlyList<string> keys)
+    {
+        host.Children.Add(new Ellipse { Width = GnSize.Spool, Height = GnSize.Spool, Fill = Token(GnToken.BgRaised) });
+        const double thickness = 3.5;
+        const double gap = 16;
+        var radius = (GnSize.Spool - thickness) / 2;
+        var centre = GnSize.Spool / 2;
+        var share = 360d / keys.Count;
+        var canvas = new Canvas { Width = GnSize.Spool, Height = GnSize.Spool };
+        for (var index = 0; index < keys.Count; index++)
+        {
+            var start = -90 + (index * share) + (gap / 2);
+            var end = -90 + ((index + 1) * share) - (gap / 2);
+            var figure = new PathFigure { StartPoint = PointAt(centre, radius, start), IsClosed = false };
+            figure.Segments.Add(new ArcSegment
+            {
+                Point = PointAt(centre, radius, end),
+                Size = new Windows.Foundation.Size(radius, radius),
+                SweepDirection = SweepDirection.Clockwise,
+                IsLargeArc = end - start > 180,
+            });
+            var geometry = new PathGeometry();
+            geometry.Figures.Add(figure);
+            canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+            {
+                Data = geometry,
+                Stroke = Tint(keys[index]),
+                StrokeThickness = thickness,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+            });
+        }
+
+        host.Children.Add(canvas);
+        host.Children.Add(new TextBlock
+        {
+            Text = Initial.Length > 0 ? Initial[..1].ToUpperInvariant() : string.Empty,
+            FontSize = 17,
+            FontWeight = FontWeights.Bold,
+            Foreground = Token(GnToken.Text),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+    }
+
+    private static Windows.Foundation.Point PointAt(double centre, double radius, double degrees)
+    {
+        var radians = degrees * Math.PI / 180;
+        return new Windows.Foundation.Point(centre + (radius * Math.Cos(radians)), centre + (radius * Math.Sin(radians)));
     }
 
     private static Ellipse Ring(double diameter, double thickness, Brush stroke, double opacity = 1) => new()

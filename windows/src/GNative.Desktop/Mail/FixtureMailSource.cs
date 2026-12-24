@@ -104,6 +104,20 @@ public sealed class FixtureMailSource : IMailSource
         return [.. labels.Select(label => label with { Unread = counts.LabelUnread.GetValueOrDefault((account, label.Id)) })];
     }
 
+    public void MarkInboxRead(IReadOnlyList<AccountId> accounts)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        foreach (var record in _records)
+        {
+            if (record.Row.IsUnread && record.Boxes.Contains(SystemMailbox.Inbox) && accounts.Contains(record.Row.Key.Account))
+            {
+                record.Row = record.Row with { IsUnread = false };
+            }
+        }
+
+        _tally = null;
+    }
+
     public IReadOnlyList<ThreadRow> Threads(ThreadQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);

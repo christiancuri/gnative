@@ -3,6 +3,7 @@ using GNative.Desktop.Design;
 using GNative.Desktop.Mail;
 using GNative.Desktop.Navigation;
 using GNative.Desktop.Updates;
+using GNative.Desktop.Views;
 
 namespace GNative.Desktop.ViewModels;
 
@@ -16,6 +17,8 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly TimeZoneInfo _zone;
     private readonly Func<AccountId, AccountTint> _tintOf;
     private readonly HashSet<AccountId> _expandedAccounts = [];
+    private readonly AccountViewStore _viewStore;
+    private IReadOnlyList<ViewItemViewModel> _views = [];
     private IReadOnlyList<RailAccount> _accountList = [];
     private List<ThreadRow> _rows = [];
     private ThreadListEntry? _selectedEntry;
@@ -41,7 +44,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private MailboxSelection? _shownMailbox;
     private ListFilter _shownFilter;
 
-    public MainWindowViewModel(IMailSource source, TimeZoneInfo zone, Func<AccountId, AccountTint> tintOf, UpdatesModel? updates = null)
+    public MainWindowViewModel(IMailSource source, TimeZoneInfo zone, Func<AccountId, AccountTint> tintOf, UpdatesModel? updates = null, AccountViewStore? views = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(zone);
@@ -53,6 +56,8 @@ public sealed class MainWindowViewModel : ObservableObject
         _makeRow = RowOf;
         _accountList = source.Accounts();
         Navigation = new NavigationState(_accountList.Select(account => account.Id));
+        _viewStore = views ?? new AccountViewStore();
+        _ = _viewStore.Prune([.. _accountList.Select(account => account.Id)]);
         Navigation.Changed += (_, _) => OnNavigationChanged();
         Filters = [.. Enum.GetValues<ListFilter>()];
         Rebuild();
@@ -78,6 +83,23 @@ public sealed class MainWindowViewModel : ObservableObject
     }
 
     public bool ShowsAllAccounts => _accountList.Count > 1;
+
+    /// <summary>The saved views, in rail order (their circles sit under "all accounts").</summary>
+    public IReadOnlyList<ViewItemViewModel> Views
+    {
+        get => _views;
+        private set => Set(ref _views, value);
+    }
+
+    public bool HasViews => _views.Count > 0;
+
+    /// <summary>A view needs two accounts to group.</summary>
+    public bool CanAddView => _accountList.Count >= AccountView.MinMembers;
+
+    public string? AddViewDisabledReason => CanAddView ? null : "Add a second account first";
+
+    /// <summary>The views file could not be read, so this session's views are not saved (the unreadable file is left as it is).</summary>
+    public bool ViewsAreNotSaved => _viewStore.IsPersistenceBlocked;
 
     public IReadOnlyList<SidebarItemViewModel> SidebarItems
     {
@@ -203,6 +225,83 @@ public sealed class MainWindowViewModel : ObservableObject
     public void SelectAllAccounts() => Navigation.SelectScope(AccountScope.All);
 
     public void SelectAccount(AccountId account) => Navigation.SelectScope(AccountScope.ForAccount(account));
+
+    public void SelectView(AccountViewId id)
+    {
+        if (_viewStore.Views.FirstOrDefault(view => view.Id == id) is { } view)
+        {
+            Navigation.SelectScope(AccountScope.ForView(view));
+        }
+    }
+
+    // Views
+
+    public ViewEditorModel NewViewEditor() => new(this, null, _accountList, account => TintKeys.For(_tintOf(account)));
+
+    public ViewEditorModel? EditViewEditor(AccountViewId id) =>
+        _viewStore.Views.FirstOrDefault(view => view.Id == id) is { } view
+            ? new ViewEditorModel(this, view, _accountList, account => TintKeys.For(_tintOf(account)))
+            : null;
+
+    /// <summary>Saves a new view and opens it. Throws <see cref="AccountViewException"/> when a rule fails (nothing is changed).</summary>
+    public AccountView CreateView(string name, IReadOnlyList<AccountId> members)
+    {
+        var view = _viewStore.Create(name, members, RailOrder());
+        Navigation.SelectScope(AccountScope.ForView(view));
+        Refresh();
+        return view;
+    }
+
+    public AccountView UpdateView(AccountViewId id, string name, IReadOnlyList<AccountId> members)
+    {
+        var view = _viewStore.Update(id, name, members, RailOrder());
+        Navigation.RefreshView(view);
+        Refresh();
+        return view;
+    }
+
+    /// <summary>Deletes the view (no mail is touched). When it was on screen the window goes to all accounts.</summary>
+    public void DeleteView(AccountViewId id)
+    {
+        if (_viewStore.Delete(id))
+        {
+            Navigation.RemoveView(id);
+            Refresh();
+        }
+    }
+
+    /// <summary>"Mark all as read" of a view: every unread conversation in its members' inboxes.</summary>
+    public void MarkViewRead(AccountViewId id)
+    {
+        if (_viewStore.Views.FirstOrDefault(view => view.Id == id) is { } view)
+        {
+            _source.MarkInboxRead(view.AccountIds);
+            Refresh();
+        }
+    }
+
+    /// <summary>
+    /// An account was removed (the future sign-out flow calls this once the source stopped listing it): it leaves every view, a view
+    /// left with fewer than two accounts is deleted, and a window that showed it falls back to all accounts.
+    /// </summary>
+    public void RemoveAccount(AccountId account)
+    {
+        Navigation.RemoveAccount(account);
+        var result = _viewStore.Prune(Navigation.AccountIds);
+        foreach (var gone in result.Deleted)
+        {
+            Navigation.RemoveView(gone);
+        }
+
+        foreach (var view in result.Views)
+        {
+            Navigation.RefreshView(view);
+        }
+
+        Refresh();
+    }
+
+    private IReadOnlyList<AccountId> RailOrder() => [.. _accountList.Select(account => account.Id)];
 
     /// <summary>Ctrl+1 to Ctrl+9 jump to the account at that rail position; Ctrl+0 shows all accounts.</summary>
     public void SelectAccountAtRailIndex(int index)
@@ -436,6 +535,25 @@ public sealed class MainWindowViewModel : ObservableObject
         {
             IsActive = scope.Account == account.Id,
         })];
+        var byId = _accountList.ToDictionary(account => account.Id);
+        Views =
+        [
+            .. _viewStore.Views.Select(view =>
+            {
+                var members = view.AccountIds.Where(byId.ContainsKey).ToList();
+                return new ViewItemViewModel(
+                    view,
+                    [.. members.Select(id => byId[id].Name)],
+                    [.. members.Select(id => TintKeys.For(_tintOf(id)))],
+                    AccountViewRules.Unread(view, _accountList.Select(account => (account.Id, account.Unread))))
+                {
+                    IsActive = scope.View == view.Id,
+                };
+            }),
+        ];
+        Raise(nameof(HasViews));
+        Raise(nameof(CanAddView));
+        Raise(nameof(AddViewDisabledReason));
         AllAccounts = ShowsAllAccounts
             ? new AllAccountsItemViewModel(
                 [.. _accountList.Take(3).Select(account => TintKeys.For(_tintOf(account.Id)))],
@@ -452,7 +570,9 @@ public sealed class MainWindowViewModel : ObservableObject
         var scope = Navigation.Scope;
         (SidebarTitle, SidebarSubtitle) = scope.Account is { } id && _accountList.FirstOrDefault(a => a.Id == id) is { } current
             ? (current.Name, current.Email)
-            : ("All accounts", $"{_accountList.Count} Gmail accounts");
+            : scope.IsView
+                ? (ViewName(scope), $"{_accountList.Count(account => scope.Includes(account.Id))} accounts")
+                : ("All accounts", $"{_accountList.Count} Gmail accounts");
 
         var items = new List<SidebarItemViewModel>();
         foreach (var item in _source.Mailboxes())
@@ -479,7 +599,7 @@ public sealed class MainWindowViewModel : ObservableObject
         else
         {
             items.Add(Title("Labels by account", first));
-            foreach (var account in _accountList)
+            foreach (var account in _accountList.Where(account => scope.Includes(account.Id)))
             {
                 var labels = allLabels[account.Id];
                 var expanded = _expandedAccounts.Contains(account.Id);
@@ -516,12 +636,12 @@ public sealed class MainWindowViewModel : ObservableObject
         var mailbox = MailboxSelection.System(item.Mailbox);
         string? plain = null;
         IReadOnlyList<TintedCount> tinted = [];
-        if (item.Mailbox.ShowsPerAccountCounts() && scope.IsAll)
+        if (item.Mailbox.ShowsPerAccountCounts() && scope.Account is null)
         {
             tinted =
             [
                 .. item.Counts
-                    .Where(count => Counts.Capped(count.Count) is not null)
+                    .Where(count => scope.Includes(count.Account) && Counts.Capped(count.Count) is not null)
                     .Select(count => new TintedCount(Counts.Capped(count.Count)!, TintKeys.For(_tintOf(count.Account)))),
             ];
         }
@@ -576,6 +696,8 @@ public sealed class MainWindowViewModel : ObservableObject
         _ => SidebarGlyph.None,
     };
 
+    private string ViewName(AccountScope scope) => _viewStore.Views.FirstOrDefault(view => view.Id == scope.View)?.Name ?? "View";
+
     private string LabelName(AccountId account, string labelId) =>
         _source.Labels(account).FirstOrDefault(label => label.Id == labelId)?.Name ?? "Label";
 
@@ -585,6 +707,7 @@ public sealed class MainWindowViewModel : ObservableObject
         ListTitle = Navigation.Mailbox switch
         {
             MailboxSelection.SystemBox { Mailbox: SystemMailbox.Inbox } when scope.IsAll => "Unified Inbox",
+            MailboxSelection.SystemBox { Mailbox: SystemMailbox.Inbox } when scope.IsView => ViewName(scope),
             MailboxSelection.SystemBox box => box.Mailbox.Title(),
             MailboxSelection.LabelBox label => LabelName(label.Account, label.LabelId),
             _ => string.Empty,
@@ -593,7 +716,7 @@ public sealed class MainWindowViewModel : ObservableObject
         ListSubtitle = unread > 0 ? $"{unread} unread" : string.Empty;
         SearchPlaceholder = scope.Account is { } id
             ? $"Search {_accountList.FirstOrDefault(a => a.Id == id)?.Name ?? "mail"}"
-            : "Search all mail";
+            : scope.IsView ? $"Search {ViewName(scope)}" : "Search all mail";
         FooterText = _rows.Count == 0 ? string.Empty : $"Showing {_rows.Count} threads";
 
         var fresh = BuildEntries(incremental);

@@ -45,7 +45,9 @@ public sealed class NavigationState
     /// <summary>Switches rail entries; returns to the place that entry was left. Returns false when nothing changed.</summary>
     public bool SelectScope(AccountScope scope)
     {
-        if (scope == Scope || (scope.Account is { } account && !_accounts.Contains(account)))
+        if (scope == Scope
+            || (scope.Account is { } account && !_accounts.Contains(account))
+            || (scope.IsView && (scope.Members.Count == 0 || !scope.Members.All(_accounts.Contains))))
         {
             return false;
         }
@@ -116,6 +118,38 @@ public sealed class NavigationState
         {
             var route = RouteOf(AccountScope.All);
             Scope = AccountScope.All;
+            Mailbox = route.Mailbox;
+            SelectedThread = route.Thread;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// A view was edited: when it is on screen it takes its new members (same id, same remembered route). The caller refreshes the
+    /// list. A scope with other members than the stored one is the same rail entry.
+    /// </summary>
+    public void RefreshView(AccountView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        if (Scope.View == view.Id)
+        {
+            Scope = AccountScope.ForView(view);
+        }
+    }
+
+    /// <summary>The view was deleted: forget its route; if it was on screen, go to the single remaining account or to all accounts.</summary>
+    public void RemoveView(AccountViewId view)
+    {
+        foreach (var key in _routes.Keys.Where(scope => scope.View == view).ToList())
+        {
+            _routes.Remove(key);
+        }
+
+        if (Scope.View == view)
+        {
+            var scope = AccountViewRules.FallbackScope(AccountIds);
+            var route = RouteOf(scope);
+            Scope = scope;
             Mailbox = route.Mailbox;
             SelectedThread = route.Thread;
             Changed?.Invoke(this, EventArgs.Empty);

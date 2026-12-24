@@ -130,4 +130,7 @@ public interface IMailSource
     IReadOnlyList<SidebarLabel> Labels(AccountId account);
 
     IReadOnlyList<ThreadRow> Threads(ThreadQuery query);
+
+    /// <summary>"Mark all as read" over the inboxes of these accounts.</summary>
+    void MarkInboxRead(IReadOnlyList<AccountId> accounts);
 }

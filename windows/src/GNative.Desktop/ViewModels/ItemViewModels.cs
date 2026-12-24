@@ -54,6 +54,44 @@ public sealed class AccountItemViewModel : ObservableObject
     public string ToolTip => Index < 10 ? $"{Account.Name} ({Account.Email}), Ctrl+{Index}" : $"{Account.Name} ({Account.Email})";
 }
 
+/// <summary>One saved view of the rail: the view's letter inside a ring cut into one arc per member.</summary>
+public sealed class ViewItemViewModel : ObservableObject
+{
+    private bool _isActive;
+
+    public ViewItemViewModel(AccountView view, IReadOnlyList<string> memberNames, IReadOnlyList<string> tintKeys, int unread)
+    {
+        View = view;
+        MemberNames = memberNames;
+        TintKeys = tintKeys;
+        UnreadText = Counts.Capped(unread);
+    }
+
+    public AccountView View { get; }
+
+    public string Name => View.Name;
+
+    public string Initial => View.Initial;
+
+    public IReadOnlyList<string> MemberNames { get; }
+
+    /// <summary>Tints of the members, in rail order (one arc each).</summary>
+    public IReadOnlyList<string> TintKeys { get; }
+
+    /// <summary>The sum of the members' inbox unread counts, the number their own circles show.</summary>
+    public string? UnreadText { get; }
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set => Set(ref _isActive, value);
+    }
+
+    public string AutomationName => UnreadText is { } text ? $"View {View.Name}, {text} unread" : $"View {View.Name}";
+
+    public string ToolTip => $"{View.Name}: {string.Join(", ", MemberNames)}";
+}
+
 /// <summary>The "all accounts" entry pinned on top of the rail.</summary>
 public sealed class AllAccountsItemViewModel : ObservableObject
 {

@@ -53,18 +53,48 @@ public abstract record MailboxSelection
     public sealed record LabelBox(AccountId Account, string LabelId) : MailboxSelection;
 }
 
-/// <summary>Which accounts the main window shows: all of them or one.</summary>
+/// <summary>
+/// Which accounts the main window shows: all of them, one, or the members of a saved view. A view scope is identified by the
+/// view's id (so its remembered route survives an edit of its members); the members it carries answer <see cref="Includes"/>.
+/// </summary>
 public readonly record struct AccountScope
 {
-    private AccountScope(AccountId? account) => Account = account;
+    private readonly AccountId[]? _members;
 
-    public static AccountScope All { get; } = new(null);
+    private AccountScope(AccountId? account, AccountViewId? view, AccountId[]? members)
+    {
+        Account = account;
+        View = view;
+        _members = members;
+    }
+
+    public static AccountScope All { get; } = new(null, null, null);
 
     public AccountId? Account { get; }
 
-    public bool IsAll => Account is null;
+    /// <summary>The view on screen, or null.</summary>
+    public AccountViewId? View { get; }
 
-    public static AccountScope ForAccount(AccountId account) => new(account);
+    /// <summary>The members of the view; empty for "all accounts" and for one account.</summary>
+    public IReadOnlyList<AccountId> Members => _members ?? [];
 
-    public bool Includes(AccountId account) => Account is not { } selected || selected == account;
+    public bool IsAll => Account is null && View is null;
+
+    public bool IsView => View is not null;
+
+    public static AccountScope ForAccount(AccountId account) => new(account, null, null);
+
+    public static AccountScope ForView(AccountView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        return new(null, view.Id, [.. view.AccountIds]);
+    }
+
+    public bool Includes(AccountId account) =>
+        View is not null ? Members.Contains(account) : Account is not { } selected || selected == account;
+
+    /// <summary>Two scopes are the same entry of the rail when they name the same account or the same view (not the same members).</summary>
+    public bool Equals(AccountScope other) => Account == other.Account && View == other.View;
+
+    public override int GetHashCode() => HashCode.Combine(Account, View);
 }

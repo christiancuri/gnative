@@ -44,6 +44,34 @@
       </Button>
       <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden" Margin="0,10,0,0">
         <StackPanel Spacing="10" Padding="0,4,0,12">
+          <!-- Saved views sit under "all accounts", then a thin divider (SW-81). -->
+          <StackPanel Spacing="10" Visibility="{x:Bind theming:Fx.Show(ViewModel.HasViews), Mode=OneWay}">
+            <ItemsControl ItemsSource="{x:Bind ViewModel.Views, Mode=OneWay}" AutomationProperties.Name="Views">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="10" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ViewItemViewModel">
+                  <Button
+                      Style="{StaticResource GnPlainButtonStyle}"
+                      AutomationProperties.Name="{x:Bind AutomationName}"
+                      ToolTipService.ToolTip="{x:Bind ToolTip}"
+                      Click="View_Click"
+                      ContextRequested="View_ContextRequested">
+                    <controls:AccountSpoolControl
+                        Kind="View"
+                        TintKeys="{x:Bind TintKeys}"
+                        Initial="{x:Bind Initial}"
+                        IsActive="{x:Bind IsActive, Mode=OneWay}"
+                        UnreadText="{x:Bind UnreadText}" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Rectangle Height="1" Width="28" Fill="{ThemeResource GN.Border}" HorizontalAlignment="Center" />
+          </StackPanel>
           <ItemsControl ItemsSource="{x:Bind ViewModel.Accounts, Mode=OneWay}" AutomationProperties.Name="Accounts">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
@@ -67,11 +95,29 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <!-- "+" opens a small menu: Add account (arrives with sign-in) and Add view. -->
           <Button
+              x:Name="AddButton"
               Style="{StaticResource GnPlainButtonStyle}"
-              IsEnabled="False"
-              AutomationProperties.Name="Add account (available in a later version)"
-              ToolTipService.ToolTip="Adding accounts arrives with sign-in">
+              AutomationProperties.Name="Add"
+              ToolTipService.ToolTip="Add an account or a view">
+            <Button.Flyout>
+              <MenuFlyout x:Name="AddFlyout" Opening="AddFlyout_Opening" Placement="RightEdgeAlignedTop">
+                <MenuFlyoutItem
+                    x:Name="AddAccountItem" Text="Add account…" IsEnabled="False"
+                    AutomationProperties.Name="Add account (coming soon)"
+                    ToolTipService.ToolTip="Coming soon">
+                  <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE8FA;" FontFamily="{StaticResource GnIcons}" />
+                  </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="AddViewItem" Text="Add view…" Click="AddView_Click">
+                  <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE8A1;" FontFamily="{StaticResource GnIcons}" />
+                  </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+              </MenuFlyout>
+            </Button.Flyout>
             <controls:AccountSpoolControl Kind="Add" />
           </Button>
         </StackPanel>
