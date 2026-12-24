@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using GNative.Desktop.Design;
 
 namespace GNative.Desktop.Launch;
@@ -6,7 +7,8 @@ namespace GNative.Desktop.Launch;
 /// <summary>
 /// Command line of the app: <c>--theme light|dark</c> forces the theme (screenshots; default follows the system),
 /// <c>--fixtures</c> uses the fictitious mailbox (the only data source until the data phase),
-/// <c>--size WIDTHxHEIGHT</c> sizes the window, <c>--threads N</c> fills the fixture mailbox with N generated conversations
+/// <c>--size WIDTHxHEIGHT</c> sizes the window, <c>--update-feed http://127.0.0.1:PORT/</c> reads updates from a server on this machine
+/// for this run only (rehearsals; loopback <c>http</c> only), <c>--threads N</c> fills the fixture mailbox with N generated conversations
 /// (list stress runs; without it the hand-written fixtures are used). <c>win run</c> cannot pass environment variables, so everything is an argument.
 /// </summary>
 public sealed record LaunchOptions
@@ -22,6 +24,9 @@ public sealed record LaunchOptions
 
     /// <summary>Number of generated fictitious conversations (1 to 1,000,000), or null for the hand-written fixtures.</summary>
     public int? ThreadCount { get; init; }
+
+    /// <summary>A feed on this machine (loopback <c>http</c> only), or null for the real one.</summary>
+    public string? UpdateFeed { get; init; }
 
     /// <summary>Arguments that were not understood; the app ignores them but tests can see them.</summary>
     public IReadOnlyList<string> Unrecognized { get; init; } = [];
@@ -47,6 +52,10 @@ public sealed record LaunchOptions
                     options = options with { WindowSize = size };
                     index++;
                     break;
+                case "--update-feed" when index + 1 < args.Count && IsLocalServer(args[index + 1]):
+                    options = options with { UpdateFeed = args[index + 1] };
+                    index++;
+                    break;
                 case "--threads" when index + 1 < args.Count && TryCount(args[index + 1], out var count):
                     options = options with { ThreadCount = count };
                     index++;
@@ -59,6 +68,14 @@ public sealed record LaunchOptions
 
         return options with { Unrecognized = unrecognized };
     }
+
+    /// <summary>
+    /// The address itself, not a name (what a name means is configurable), over plain <c>http</c>, with no user part, which
+    /// can make a URL look local. It can never point the app at another computer.
+    /// </summary>
+    internal static bool IsLocalServer(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp && uri.UserInfo.Length == 0
+        && IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address);
 
     private static bool TryTheme(string text, out GnTheme theme)
     {

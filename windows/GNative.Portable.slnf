@@ -4,8 +4,10 @@
     "projects": [
       "src/GNative.Core/GNative.Core.csproj",
       "src/GNative.Desktop/GNative.Desktop.csproj",
+      "src/GNative.Updates/GNative.Updates.csproj",
       "tests/GNative.Core.Tests/GNative.Core.Tests.csproj",
-      "tests/GNative.Desktop.Tests/GNative.Desktop.Tests.csproj"
+      "tests/GNative.Desktop.Tests/GNative.Desktop.Tests.csproj",
+      "tests/GNative.Updates.Tests/GNative.Updates.Tests.csproj"
     ]
   }
 }

@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GNative.Desktop\GNative.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\GNative.Updates\GNative.Updates.csproj" />
   </ItemGroup>
 
 </Project>

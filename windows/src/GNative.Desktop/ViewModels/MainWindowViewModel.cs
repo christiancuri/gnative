@@ -2,6 +2,7 @@ using GNative.Core.Mail;
 using GNative.Desktop.Design;
 using GNative.Desktop.Mail;
 using GNative.Desktop.Navigation;
+using GNative.Desktop.Updates;
 
 namespace GNative.Desktop.ViewModels;
 
@@ -40,7 +41,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private MailboxSelection? _shownMailbox;
     private ListFilter _shownFilter;
 
-    public MainWindowViewModel(IMailSource source, TimeZoneInfo zone, Func<AccountId, AccountTint> tintOf)
+    public MainWindowViewModel(IMailSource source, TimeZoneInfo zone, Func<AccountId, AccountTint> tintOf, UpdatesModel? updates = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(zone);
@@ -48,6 +49,7 @@ public sealed class MainWindowViewModel : ObservableObject
         _source = source;
         _zone = zone;
         _tintOf = tintOf;
+        Updates = updates ?? new UpdatesModel(new NoUpdates(), "0.0.0");
         _makeRow = RowOf;
         _accountList = source.Accounts();
         Navigation = new NavigationState(_accountList.Select(account => account.Id));
@@ -57,6 +59,9 @@ public sealed class MainWindowViewModel : ObservableObject
     }
 
     public NavigationState Navigation { get; }
+
+    /// <summary>The "Restart to update" item and the preview label.</summary>
+    public UpdatesModel Updates { get; }
 
     public IReadOnlyList<ListFilter> Filters { get; }
 

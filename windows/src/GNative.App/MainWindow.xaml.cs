@@ -1,9 +1,12 @@
 using System.ComponentModel;
 using GNative.App.Theming;
 using GNative.Desktop.Design;
+using GNative.Desktop.Diagnostics;
 using GNative.Desktop.Launch;
 using GNative.Desktop.Mail;
+using GNative.Desktop.Updates;
 using GNative.Desktop.ViewModels;
+using GNative.Updates;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -20,12 +23,14 @@ namespace GNative.App;
 /// The main window: account rail, sidebar, thread list and reader header, with the caption buttons over the custom title area.
 /// State and behaviour live in <see cref="MainWindowViewModel"/> (GNative.Desktop); this file only wires the view to it.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "A Window cannot be disposed; the update service is disposed in the Closed handler.")]
 public sealed partial class MainWindow : Window
 {
     private const int DefaultWidth = 1280;
     private const int DefaultHeight = 752;
 
     private readonly LaunchOptions _options;
+    private readonly UpdateService _updates;
     private bool _syncingSelection;
 #if GN_BENCH
     private readonly Bench.ListBench? _bench;
@@ -35,7 +40,15 @@ public sealed partial class MainWindow : Window
     {
         _options = options;
         Fixture = new FixtureMailSource(options.ThreadCount);
-        ViewModel = new MainWindowViewModel(Fixture, TimeZoneInfo.Utc, FixtureMailSource.TintOf);
+        // The service captures this thread's synchronization context (set in Program), so its events arrive on the UI thread.
+        // Nothing is saved: this build holds sample data only, so there is nothing to lose when it restarts.
+        _updates = new UpdateService(
+            () => Task.FromResult(true),
+            () => DispatcherQueue.TryEnqueue(Close),
+            options.UpdateFeed ?? UpdateFeed.DefaultUrl,
+            UpdateLog.For(AppPaths.ForCurrentUser().Logs));
+        var version = typeof(MainWindow).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+        ViewModel = new MainWindowViewModel(Fixture, TimeZoneInfo.Utc, FixtureMailSource.TintOf, new UpdatesModel(_updates, version));
         InitializeComponent();
 #if GN_BENCH
         if (Bench.ListBench.PathFromArguments() is { } benchPath)
@@ -65,13 +78,21 @@ public sealed partial class MainWindow : Window
             RenderFilterBar();
             UpdateCaptionInset();
             SyncSelection();
+            _updates.Start();
 #if GN_BENCH
             _ = _bench?.RunAsync();
 #endif
         };
         ViewModel.PropertyChanged += OnViewModelChanged;
         ViewModel.EntriesUpdating += OnEntriesUpdating;
-        Closed += (_, _) => ViewModel.PropertyChanged -= OnViewModelChanged;
+        Closed += (_, _) =>
+        {
+            ViewModel.PropertyChanged -= OnViewModelChanged;
+            // The point of no return: a downloaded update is installed by the updater once this process is gone.
+            _ = _updates.ApplyOnExit();
+            ViewModel.Updates.Dispose();
+            _updates.Dispose();
+        };
     }
 
     public MainWindowViewModel ViewModel { get; }
@@ -166,6 +187,8 @@ public sealed partial class MainWindow : Window
     }
 
     // Rail and sidebar
+
+    private void RestartToUpdate_Click(object sender, RoutedEventArgs e) => _ = ViewModel.Updates.RestartAsync();
 
     private void AllAccounts_Click(object sender, RoutedEventArgs e) => ViewModel.SelectAllAccounts();
 

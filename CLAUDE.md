@@ -52,7 +52,7 @@ A native Gmail client. Name `gnative`, bundle id `dev.christiancuri.gnative`.
 - **Code:** nullable on, warnings as errors, exact package versions in `windows/Directory.Packages.props`.
 - **Data:** `%LOCALAPPDATA%\gnative Data\` (never `%LOCALAPPDATA%\gnative`, which is the install folder). Tokens and AI keys in DPAPI files, never in plain text.
 - **Two devices, one account:** quitting or removing an account on one device must not stop push or sign out the other.
-- **Releases:** tags `win-v<x.y.z>`, always with `--latest=false`: the Mac's Sparkle feed is read from the "latest" release.
+- **Releases:** one fixed GitHub release `windows-feed` (prerelease, `--latest=false`) holding the Velopack feed; `windows/RELEASING.md` and `windows/scripts/publish.sh`. It must never be "latest": the Mac's Sparkle feed is read from the "latest" release. Signed with Azure Artifact Signing (Copera LLC) from the Mac.
 - **Building and testing:** Core and Desktop on the Mac with `~/.dotnet/dotnet`; the app and every screen on the remote machine through the `windows-native-testing` user skill. Only allowlisted test accounts may sign in there, and they are removed afterwards.
 
 ## Stable contracts (don't change)

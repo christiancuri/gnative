@@ -3,9 +3,11 @@
     <Project Path="src/GNative.App/GNative.App.csproj" />
     <Project Path="src/GNative.Core/GNative.Core.csproj" />
     <Project Path="src/GNative.Desktop/GNative.Desktop.csproj" />
+    <Project Path="src/GNative.Updates/GNative.Updates.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/GNative.Core.Tests/GNative.Core.Tests.csproj" />
     <Project Path="tests/GNative.Desktop.Tests/GNative.Desktop.Tests.csproj" />
+    <Project Path="tests/GNative.Updates.Tests/GNative.Updates.Tests.csproj" />
   </Folder>
 </Solution>

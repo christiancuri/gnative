@@ -8,6 +8,7 @@
     <RootNamespace>GNative.App</RootNamespace>
     <AssemblyName>gnative</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/gnative.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
     <Platform>x64</Platform>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
@@ -30,10 +31,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\GNative.Desktop\GNative.Desktop.csproj" />
+    <ProjectReference Include="..\GNative.Updates\GNative.Updates.csproj" />
   </ItemGroup>
 
 </Project>

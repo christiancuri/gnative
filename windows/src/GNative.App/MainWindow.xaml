@@ -77,6 +77,19 @@
         </StackPanel>
       </ScrollViewer>
       <StackPanel Grid.Row="3" Spacing="4" Margin="0,0,0,14" HorizontalAlignment="Center">
+        <!-- Shown only when a newer version is downloaded; installing happens on click or when the app closes. -->
+        <Button
+            x:Name="RestartToUpdateButton"
+            Width="64" Style="{StaticResource GnRowButtonStyle}"
+            Visibility="{x:Bind theming:Fx.Show(ViewModel.Updates.IsReady), Mode=OneWay}"
+            AutomationProperties.Name="{x:Bind ViewModel.Updates.RestartAutomationName, Mode=OneWay}"
+            ToolTipService.ToolTip="{x:Bind ViewModel.Updates.RestartToolTip, Mode=OneWay}"
+            Click="RestartToUpdate_Click">
+          <StackPanel Spacing="3" Padding="0,6" HorizontalAlignment="Center">
+            <FontIcon Glyph="&#xE777;" FontFamily="{StaticResource GnIcons}" FontSize="16" Foreground="{ThemeResource GN.Text}" HorizontalAlignment="Center" />
+            <TextBlock Text="{x:Bind ViewModel.Updates.RestartLabel}" MaxWidth="58" FontSize="10" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource GN.Text2}" />
+          </StackPanel>
+        </Button>
         <Button
             Width="40" Height="40" Style="{StaticResource GnRowButtonStyle}" IsEnabled="False"
             AutomationProperties.Name="Draft with AI (available in a later version)"
@@ -294,15 +307,24 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
           <ColumnDefinition x:Name="CaptionInset" Width="0" />
         </Grid.ColumnDefinitions>
         <!-- The window drags by this area; the caption buttons sit over the last column. -->
         <Border x:Name="DragRegion" Background="Transparent" />
+        <!-- This build shows sample data only; the tooltip gives the app version. -->
+        <Border
+            Grid.Column="1" Margin="0,0,12,0" Padding="8,3" VerticalAlignment="Center" CornerRadius="7"
+            BorderBrush="{ThemeResource GN.Border}" BorderThickness="1"
+            AutomationProperties.Name="{x:Bind ViewModel.Updates.PreviewToolTip, Mode=OneWay}"
+            ToolTipService.ToolTip="{x:Bind ViewModel.Updates.PreviewToolTip, Mode=OneWay}">
+          <TextBlock x:Name="PreviewLabel" Text="{x:Bind ViewModel.Updates.PreviewLabel}" FontSize="11" Foreground="{ThemeResource GN.Text2}" />
+        </Border>
         <TextBlock
-            Grid.Column="1" Margin="0,0,8,0"
+            Grid.Column="2" Margin="0,0,8,0"
             Text="{x:Bind ViewModel.PositionText, Mode=OneWay}"
             FontFamily="{StaticResource GnMono}" FontSize="11" Foreground="{ThemeResource GN.Text3}" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
           <Button Width="28" Height="28" Style="{StaticResource GnRowButtonStyle}" AutomationProperties.Name="Previous conversation" ToolTipService.ToolTip="Previous conversation (K)" Click="Previous_Click">
             <FontIcon Glyph="&#xE70E;" FontFamily="{StaticResource GnIcons}" FontSize="12" Foreground="{ThemeResource GN.Text2}" />
           </Button>

@@ -14,6 +14,7 @@ build/
 
 # Signing: the development team id is local only
 .team-id
+.azure-signing
 
 # Secrets, signing material, Sparkle keys
 *.p12

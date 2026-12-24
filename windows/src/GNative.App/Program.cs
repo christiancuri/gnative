@@ -1,5 +1,6 @@
 using GNative.Desktop.Diagnostics;
 using GNative.Desktop.Launch;
+using GNative.Updates;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
@@ -18,6 +19,9 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // First: when Setup or the updater started this process for an install or update hook, the process ends here.
+        // Before the single instance check, which would hand the hook over to the running app.
+        InstallHooks.Build().Run();
         InstallCrashHandlers();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var instance = AppInstance.FindOrRegisterForKey(InstanceKey);

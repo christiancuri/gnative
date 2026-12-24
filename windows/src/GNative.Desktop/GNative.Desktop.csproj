@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../GNative.Core/GNative.Core.csproj" />
+    <ProjectReference Include="../GNative.Updates/GNative.Updates.csproj" />
   </ItemGroup>
 
   <ItemGroup>
