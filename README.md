@@ -19,6 +19,12 @@
 
 </div>
 
+> [!IMPORTANT]
+> **This repository is discontinued.** Development continues at
+> **[Copera-ai/copera-mail](https://github.com/Copera-ai/copera-mail)** as Copera Mail.
+> The apps stay open source there. This repository is no longer maintained, and gnative 0.5.0 (macOS)
+> and 0.2.0 (Windows) are its final releases.
+
 ## Download
 
 **[Download the latest release](https://github.com/christiancuri/gnative/releases/latest)**: open the `.dmg` and drag gnative to Applications.
